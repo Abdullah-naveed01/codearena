@@ -1,0 +1,70 @@
+# CodeArena
+
+A real-time multiplayer coding battle platform. Built as a **Web Technologies semester project**.
+
+## Concept
+
+1. A user creates a **room** or joins one with a **room code**.
+2. When the host starts the battle, **AI (Google Gemini) generates a coding problem**.
+3. All players solve the same problem live in an in-browser **Monaco code editor** with a **timer**.
+4. Submitted code runs safely in a **Docker container** against **hidden test cases**.
+5. A **live leaderboard** updates for everyone in real time (Socket.io).
+6. After the battle, **AI reviews each player's code**, and players' **ELO ratings** go up or down.
+
+## User Roles
+
+- **Admin**: manages the platform, users, and problems, and reviews anti-cheat flags.
+- **Host / Teacher**: creates and configures rooms, starts battles, spectates and monitors players.
+- **Player / Student**: joins rooms, competes, has a profile and an ELO rating.
+- **Guest**: limited access (for example, joins a room without an account). Guest games do not change ELO.
+
+## Tech Stack
+
+| Layer            | Technology                          |
+|------------------|-------------------------------------|
+| Database         | MongoDB (Mongoose)                  |
+| Backend          | Node.js + Express.js                |
+| Frontend         | React (Vite) + Tailwind CSS         |
+| Real-time        | Socket.io                           |
+| Code editor      | Monaco Editor                       |
+| Code execution   | Docker (sandboxed containers)       |
+| AI               | Google Gemini API                   |
+| Auth             | JWT + Google OAuth login            |
+
+**Supported languages:** JavaScript, Python, C++
+
+## Modules
+
+| #   | Module                              | Key points |
+|-----|-------------------------------------|------------|
+| M1  | Authentication & Authorization      | JWT, Google login, role-based access (Admin/Host/Player/Guest) |
+| M2  | User Profile & ELO Rating           | Profile, stats, match history, ELO calculation after battles |
+| M3  | Room / Lobby Management             | Room codes, room settings (difficulty, language, time limit, max players), lobby |
+| M4  | AI Problem Generator                | Gemini generates the problem statement, examples, and hidden test cases |
+| M5  | Code Editor                         | Monaco, language switching, starter code |
+| M6  | Code Execution & Judge Engine       | Docker sandbox, resource and time limits, run against hidden tests, verdicts |
+| M7  | Real-time Battle Engine             | Socket.io: battle start/end, timer sync, submission events |
+| M8  | Live Leaderboard & Results          | Real-time ranking, final results screen |
+| M9  | AI Code Review                      | Gemini reviews each player's submission after the battle |
+| M10 | Practice Mode & Problem Bank        | Solo practice on stored problems |
+| M11 | Teacher / Spectator Dashboard       | Watch players' progress live, monitor the class |
+| M12 | Admin Panel & Anti-cheat            | User/problem management; tab-switch and copy-paste detection, plagiarism detection |
+
+## Project Layout & Commands
+
+- Language: **JavaScript (ES modules)** everywhere, no TypeScript.
+- `client/`: React + Vite + Tailwind v4 (`@tailwindcss/vite` plugin) + React Router. Vite proxies `/api` to `http://localhost:5000`.
+- `server/`: Express 5 + Mongoose + Socket.io. `src/app.js` sets up Express, `src/index.js` starts HTTP + Socket.io. Settings come from `server/.env` (template: `.env.example`).
+- Run the server: `cd server && npm run dev` (port 5000). Run the client: `cd client && npm run dev` (port 5173).
+- Health check: `GET /api/health`.
+
+## Build Order (approved)
+
+M1 → M3 → M5 → M6 → M7 → M8 (core battle loop), then M4, M9, M2, then M10–M12.
+
+## Working Notes
+
+- This is a student project: favor clear, readable, well-structured code that is easy to explain in a viva or demo.
+- Never run untrusted user code outside Docker. Always apply CPU, memory, time, and network limits.
+- Keep secrets (Gemini API key, JWT secret, Google OAuth credentials, MongoDB URI) in `.env` files. Never commit them.
+- Hidden test cases must never be sent to the client.
