@@ -23,7 +23,7 @@ export default function Home() {
   }
 
   return (
-    <main className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center gap-6">
+    <main className="flex flex-col items-center justify-center gap-6 py-32">
       <h1 className="text-5xl font-bold">CodeArena</h1>
       <p className="text-slate-400">Real-time multiplayer coding battles</p>
       <span className={`px-4 py-2 rounded-full text-sm font-medium ${styles[status]}`}>

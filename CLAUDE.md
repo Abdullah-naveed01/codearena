@@ -57,6 +57,9 @@ A real-time multiplayer coding battle platform. Built as a **Web Technologies se
 - `server/`: Express 5 + Mongoose + Socket.io. `src/app.js` sets up Express, `src/index.js` starts HTTP + Socket.io. Settings come from `server/.env` (template: `.env.example`).
 - Run the server: `cd server && npm run dev` (port 5000). Run the client: `cd client && npm run dev` (port 5173).
 - Health check: `GET /api/health`.
+- Server errors: throw `new AppError(status, message, fieldErrors?)` (`server/src/utils/AppError.js`). `middleware/errorHandler.js` returns `{ message, errors? }`. Express 5 forwards async errors on its own, so there is no try/catch boilerplate.
+- Auth (M1, done): JWT in `Authorization: Bearer <token>`, valid for 7 days. `protect` reloads the user from the DB on every request; restrict by role with `requireRole('admin', ...)`. Signup can only create `player` or `host`. Admins are made with `npm run make-admin -- <email>` (in `server/`).
+- Client auth: the token is stored in localStorage (`codearena_token`) and the axios instance in `client/src/api/client.js` attaches it to every request. `useAuth()` gives `{ user, loading, login, register, logout }`. Wrap protected routes in `<ProtectedRoute roles={[...]} />`.
 
 ## Build Order (approved)
 
