@@ -10,7 +10,7 @@ import { errorHandler, notFound } from './middleware/errorHandler.js'
 const app = express()
 
 app.use(cors({ origin: env.CLIENT_URL }))
-app.use(express.json())
+app.use(express.json({ limit: '256kb' })) // room for a 64 KB code submission
 
 app.use('/api/health', healthRoutes)
 app.use('/api/auth', authRoutes)

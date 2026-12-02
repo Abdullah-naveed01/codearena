@@ -7,6 +7,7 @@ import {
   leaveRoom,
   startBattle,
 } from '../controllers/room.controller.js'
+import { getProblem, runCode, submitCode } from '../controllers/judge.controller.js'
 import { protect, requireRole } from '../middleware/auth.js'
 
 const router = Router()
@@ -20,5 +21,10 @@ router.get('/:code', getRoom)
 router.post('/:code/leave', leaveRoom)
 router.post('/:code/kick', kickPlayer)
 router.post('/:code/start', startBattle)
+
+// Battle: problem, run and submit (M6)
+router.get('/:code/problem', getProblem)
+router.post('/:code/run', runCode)
+router.post('/:code/submit', submitCode)
 
 export default router

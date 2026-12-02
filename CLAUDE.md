@@ -7,7 +7,7 @@ A real-time multiplayer coding battle platform. Built as a **Web Technologies se
 1. A user creates a **room** or joins one with a **room code**.
 2. When the host starts the battle, **AI (Google Gemini) generates a coding problem**.
 3. All players solve the same problem live in an in-browser **Monaco code editor** with a **timer**.
-4. Submitted code runs safely in a **Docker container** against **hidden test cases**.
+4. Submitted code runs safely in a sandbox (the **Judge0 API**) against **hidden test cases**.
 5. A **live leaderboard** updates for everyone in real time (Socket.io).
 6. After the battle, **AI reviews each player's code**, and players' **ELO ratings** go up or down.
 
@@ -27,7 +27,7 @@ A real-time multiplayer coding battle platform. Built as a **Web Technologies se
 | Frontend         | React (Vite) + Tailwind CSS         |
 | Real-time        | Socket.io                           |
 | Code editor      | Monaco Editor                       |
-| Code execution   | Docker (sandboxed containers)       |
+| Code execution   | Judge0 API (sandboxed, remote)      |
 | AI               | Google Gemini API                   |
 | Auth             | JWT + Google OAuth login            |
 
@@ -42,7 +42,7 @@ A real-time multiplayer coding battle platform. Built as a **Web Technologies se
 | M3  | Room / Lobby Management             | Room codes, room settings (difficulty, language, time limit, max players), lobby |
 | M4  | AI Problem Generator                | Gemini generates the problem statement, examples, and hidden test cases |
 | M5  | Code Editor                         | Monaco, language switching, starter code |
-| M6  | Code Execution & Judge Engine       | Docker sandbox, resource and time limits, run against hidden tests, verdicts |
+| M6  | Code Execution & Judge Engine       | Judge0 sandbox, resource and time limits, run against hidden tests, verdicts |
 | M7  | Real-time Battle Engine             | Socket.io: battle start/end, timer sync, submission events |
 | M8  | Live Leaderboard & Results          | Real-time ranking, final results screen |
 | M9  | AI Code Review                      | Gemini reviews each player's submission after the battle |
@@ -65,7 +65,12 @@ A real-time multiplayer coding battle platform. Built as a **Web Technologies se
 - Sockets: clients connect with `io({ auth: { token } })` and the server checks the JWT (`sockets/index.js`). Each socket joins `user:<id>`, and lobby sockets also join `room:<CODE>`. REST controllers change the data, then broadcast with `emitLobbyUpdate(io, code)`; they get `io` from `req.app.get('io')`. Events: `lobby:subscribe`/`lobby:unsubscribe` (client → server) and `lobby:update`/`lobby:kicked`/`lobby:closed`/`lobby:error` (server → client). On the client, use the shared socket from `getSocket()` in `client/src/socket/socket.js`.
 
 - Battle start (M5, done): the host calls `POST /api/rooms/:code/start` (needs at least one player). It sets `status: live`, `startedAt` and `endsAt` (startedAt + time limit) and emits `battle:started { code }` to `room:<CODE>`. Players then move to `/rooms/:code/battle`; the host stays in the lobby, which shows a "battle in progress" banner. `toPublic()` includes `serverTime` so `CountdownTimer` can correct for client clock skew.
-- Battle Arena (`client/src/pages/battle/BattleArena.jsx`, lazy-loaded): problem panel + Monaco editor (bundled locally via `client/src/editor/monacoSetup.js`, no CDN). The problem is still the hardcoded `SAMPLE_PROBLEM` (`client/src/constants/sampleProblem.js`, stdin/stdout style with starter code per language) until M4. Code and the chosen language are saved in localStorage per room + user + language (`utils/codeStorage.js`). Run/Submit are disabled until M6. When time runs out the editor becomes read-only; ending the battle on the server is M7.
+- Battle Arena (`client/src/pages/battle/BattleArena.jsx`, lazy-loaded): problem panel + Monaco editor (bundled locally via `client/src/editor/monacoSetup.js`, no CDN). The arena loads the problem from `GET /api/rooms/:code/problem`. Code and the chosen language are saved in localStorage per room + user + language (`utils/codeStorage.js`). When time runs out the editor becomes read-only; ending the battle on the server is M7.
+- Problems: `server/src/problems/`. Every room uses `SAMPLE_PROBLEM` (stdin/stdout style, starter code per language, `hiddenTests`) via `getProblemForRoom()` until M4. Only `toPublicProblem()` output may go to the client: it lists safe fields one by one, so hidden tests never leak.
+- Judge (M6): `POST /api/rooms/:code/run` (examples only, shows output) and `POST /api/rooms/:code/submit` (examples + hidden tests, one verdict + passed/total) take `{ language, code }`. Only players of a live room, before `endsAt` + 3 s, one job per user at a time. Verdict codes: `accepted`, `wrong_answer`, `time_limit_exceeded`, `runtime_error`, `compile_error`. For a failed hidden test only its number and verdict are returned (no input, output or stderr).
+  - Code runs on the Judge0 API (user decision: no Docker on the dev machine). All Judge0 code is in `services/judge/judge0.js`, which exports `runTests(language, code, inputs, limits)` → `{ compileError, tests: [{ status: 'ok' | 'time_limit' | 'runtime_error', stdout, stderr, timeMs, message }] }`. `judge.js` imports it in one line and does verdicts + output comparison itself (expected outputs are never sent to Judge0). To switch runner (e.g. Docker), add a file with the same `runTests` and change that import.
+  - judge0.js sends all tests as one batch (max 20 per request), base64-encoded, then polls until done. Limits: 2 s CPU per test **plus a 2 s start-up allowance** (Judge0 counts Node/Python start-up, about 1.5 s on its servers), 256 MB memory, no network. Language ids: JS 102 (Node 22), Python 109 (3.13), C++ 105 (GCC 14).
+  - Settings in `server/.env`: `JUDGE0_URL` (default `https://judge0-ce.p.rapidapi.com`) and `JUDGE0_API_KEY`. A rapidapi.com URL sends `X-RapidAPI-Key`/`X-RapidAPI-Host`; any other URL sends the key as `X-Auth-Token`. `https://ce.judge0.com` works without a key (development only, sometimes slow or unreachable). Self-test: `npm run judge:test` in `server/` (about 40 API requests).
 
 ## Build Order (approved)
 
@@ -74,6 +79,6 @@ M1 → M3 → M5 → M6 → M7 → M8 (core battle loop), then M4, M9, M2, then 
 ## Working Notes
 
 - This is a student project: favor clear, readable, well-structured code that is easy to explain in a viva or demo.
-- Never run untrusted user code outside Docker. Always apply CPU, memory, time, and network limits.
+- Never run untrusted user code on our own server: it runs in Judge0's sandbox (or Docker containers, if we switch). Always apply CPU, memory, time, and network limits.
 - Keep secrets (Gemini API key, JWT secret, Google OAuth credentials, MongoDB URI) in `.env` files. Never commit them.
 - Hidden test cases must never be sent to the client.
