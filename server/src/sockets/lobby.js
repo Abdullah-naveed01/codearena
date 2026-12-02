@@ -34,7 +34,8 @@ export async function emitLobbyUpdate(io, code) {
     lobby:kicked  { code }      you were removed by the host
     lobby:closed  { code }      the host closed the room
     lobby:error   { message }
-  Joining, leaving and kicking happen through the REST API; the controllers then
+    battle:started { code }     the host started the battle; players move to the arena page
+  Joining, leaving, kicking and starting happen through the REST API; the controllers then
   call emitLobbyUpdate so everyone sees the change instantly.
 */
 export function registerLobbyHandlers(io, socket) {

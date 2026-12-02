@@ -28,6 +28,9 @@ const roomSchema = new mongoose.Schema(
     // Players removed by the host; they cannot rejoin this room
     kickedPlayers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     status: { type: String, enum: ROOM_STATUSES, default: 'waiting' },
+    // Set when the host starts the battle. endsAt = startedAt + time limit.
+    startedAt: { type: Date, default: null },
+    endsAt: { type: Date, default: null },
   },
   { timestamps: true }
 )
@@ -55,6 +58,10 @@ roomSchema.methods.toPublic = function (onlineIds = new Set()) {
     settings: this.settings,
     players: this.players.map(person),
     status: this.status,
+    startedAt: this.startedAt,
+    endsAt: this.endsAt,
+    // The server's clock right now, so the client can correct for its own clock being off
+    serverTime: new Date(),
     createdAt: this.createdAt,
   }
 }

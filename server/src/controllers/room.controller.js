@@ -146,3 +146,36 @@ export async function kickPlayer(req, res) {
 
   res.json({ message: 'Player removed' })
 }
+
+// POST /api/rooms/:code/start  (only this room's host)
+// Marks the room as live, fixes the end time, and tells the lobby to move to the arena.
+export async function startBattle(req, res) {
+  const room = await loadRoom(req.params.code)
+  const io = req.app.get('io')
+
+  if (!room.isHost(req.user._id)) {
+    throw new AppError(403, 'Only the host can start the battle')
+  }
+  if (room.status !== 'waiting') {
+    throw new AppError(400, 'This battle has already started or the room is closed')
+  }
+  if (room.players.length === 0) {
+    throw new AppError(400, 'Wait for at least one player to join')
+  }
+
+  const startedAt = new Date()
+  const endsAt = new Date(startedAt.getTime() + room.settings.timeLimit * 60 * 1000)
+
+  // Only updates a room that is still waiting, so a double click cannot start it twice
+  const updated = await Room.findOneAndUpdate(
+    { _id: room._id, status: 'waiting' },
+    { status: 'live', startedAt, endsAt }
+  )
+  if (!updated) {
+    throw new AppError(409, 'This battle has already started')
+  }
+
+  io.to(lobbyChannel(room.code)).emit('battle:started', { code: room.code })
+  await emitLobbyUpdate(io, room.code)
+  sendRoom(req, res, await findRoomByCode(room.code))
+}

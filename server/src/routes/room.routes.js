@@ -5,6 +5,7 @@ import {
   joinRoom,
   kickPlayer,
   leaveRoom,
+  startBattle,
 } from '../controllers/room.controller.js'
 import { protect, requireRole } from '../middleware/auth.js'
 
@@ -18,5 +19,6 @@ router.post('/join', joinRoom)
 router.get('/:code', getRoom)
 router.post('/:code/leave', leaveRoom)
 router.post('/:code/kick', kickPlayer)
+router.post('/:code/start', startBattle)
 
 export default router

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import Navbar from './components/common/Navbar.jsx'
 import ProtectedRoute from './components/common/ProtectedRoute.jsx'
@@ -7,6 +8,9 @@ import Signup from './pages/auth/Signup.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import CreateRoom from './pages/rooms/CreateRoom.jsx'
 import Lobby from './pages/rooms/Lobby.jsx'
+
+// Loaded only when a battle opens: the Monaco editor is large, so other pages stay fast
+const BattleArena = lazy(() => import('./pages/battle/BattleArena.jsx'))
 
 export default function App() {
   return (
@@ -21,6 +25,14 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/rooms/:code" element={<Lobby />} />
+          <Route
+            path="/rooms/:code/battle"
+            element={
+              <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading battle...</p>}>
+                <BattleArena />
+              </Suspense>
+            }
+          />
         </Route>
 
         {/* Only hosts */}

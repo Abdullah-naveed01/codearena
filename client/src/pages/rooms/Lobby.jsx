@@ -4,6 +4,7 @@ import useAuth from '../../hooks/useAuth.js'
 import api, { parseApiError } from '../../api/client.js'
 import { getSocket } from '../../socket/socket.js'
 import { DIFFICULTY_STYLES, LANGUAGE_LABELS } from '../../constants/rooms.js'
+import CountdownTimer from '../../components/battle/CountdownTimer.jsx'
 
 export default function Lobby() {
   const { code: rawCode } = useParams()
@@ -17,6 +18,7 @@ export default function Lobby() {
   const [liveError, setLiveError] = useState('')
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
+  const isHost = room?.host.id === user.id
 
   // 1. Load the room. Opening a shared link to a room you are not in joins it automatically.
   useEffect(() => {
@@ -25,8 +27,13 @@ export default function Lobby() {
       try {
         let r = (await api.get(`/rooms/${code}`)).data.room
         if (r.status === 'ended') throw new Error('This room has been closed.')
-        const isMember = r.host.id === user.id || r.players.some((p) => p.id === user.id)
-        if (!isMember) r = (await api.post('/rooms/join', { code })).data.room
+        const isPlayer = r.players.some((p) => p.id === user.id)
+        // The battle already started (e.g. this page was refreshed): players go straight to the arena
+        if (r.status === 'live' && isPlayer) {
+          if (!cancelled) navigate(`/rooms/${code}/battle`, { replace: true })
+          return
+        }
+        if (r.host.id !== user.id && !isPlayer) r = (await api.post('/rooms/join', { code })).data.room
         if (!cancelled) {
           setRoom(r)
           setJoined(true)
@@ -38,7 +45,7 @@ export default function Lobby() {
     return () => {
       cancelled = true
     }
-  }, [code, user.id])
+  }, [code, user.id, navigate])
 
   // 2. Once we are in the room, listen for live updates over Socket.io
   useEffect(() => {
@@ -53,6 +60,10 @@ export default function Lobby() {
     const onUpdate = ({ room: r }) => r.code === code && setRoom(r)
     const onKicked = (p) => p.code === code && leaveToDashboard(`You were removed from room ${code} by the host.`)
     const onClosed = (p) => p.code === code && leaveToDashboard(`Room ${code} was closed.`)
+    // The host started the battle. The host stays here; players move to the arena.
+    const onBattleStarted = (p) => {
+      if (p.code === code && !isHost) navigate(`/rooms/${code}/battle`, { replace: true })
+    }
     const onLobbyError = ({ message }) => setLiveError(message)
     const onConnectError = () => setLiveError('Live updates are not connected. Retrying...')
 
@@ -61,6 +72,7 @@ export default function Lobby() {
     socket.on('lobby:update', onUpdate)
     socket.on('lobby:kicked', onKicked)
     socket.on('lobby:closed', onClosed)
+    socket.on('battle:started', onBattleStarted)
     socket.on('lobby:error', onLobbyError)
     if (socket.connected) subscribe()
 
@@ -71,9 +83,10 @@ export default function Lobby() {
       socket.off('lobby:update', onUpdate)
       socket.off('lobby:kicked', onKicked)
       socket.off('lobby:closed', onClosed)
+      socket.off('battle:started', onBattleStarted)
       socket.off('lobby:error', onLobbyError)
     }
-  }, [joined, code, navigate])
+  }, [joined, isHost, code, navigate])
 
   if (error) {
     return (
@@ -90,7 +103,6 @@ export default function Lobby() {
     return <p className="text-center text-slate-400 mt-20">Loading room...</p>
   }
 
-  const isHost = room.host.id === user.id
   const { settings } = room
 
   const copyCode = async () => {
@@ -115,6 +127,19 @@ export default function Lobby() {
     }
   }
 
+  // The server marks the room live and broadcasts battle:started, which moves the players to the arena
+  const startBattle = async () => {
+    setBusy(true)
+    try {
+      const { data } = await api.post(`/rooms/${room.code}/start`)
+      setRoom(data.room)
+    } catch (err) {
+      setLiveError(parseApiError(err).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const kick = async (player) => {
     if (!window.confirm(`Remove ${player.name} from the room?`)) return
     try {
@@ -129,6 +154,16 @@ export default function Lobby() {
       {liveError && (
         <div className="rounded-md bg-yellow-500/15 border border-yellow-500/40 px-4 py-3 text-yellow-200">
           {liveError}
+        </div>
+      )}
+
+      {room.status === 'live' && (
+        <div className="rounded-xl bg-green-500/10 border border-green-500/40 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="font-semibold text-green-300">Battle in progress</p>
+            <p className="text-sm text-slate-400">Players are solving the problem. The live spectator view arrives in a later module.</p>
+          </div>
+          <CountdownTimer endsAt={room.endsAt} serverTime={room.serverTime} />
         </div>
       )}
 
@@ -151,11 +186,12 @@ export default function Lobby() {
         </div>
 
         <div className="flex gap-3">
-          {isHost && (
+          {isHost && room.status === 'waiting' && (
             <button
-              disabled
-              title="Battles arrive in a later module"
-              className="rounded-md bg-green-600 px-5 py-2 font-medium text-white opacity-50 cursor-not-allowed"
+              onClick={startBattle}
+              disabled={busy || room.players.length === 0}
+              title={room.players.length === 0 ? 'Wait for at least one player to join' : undefined}
+              className="rounded-md bg-green-600 hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 font-medium text-white"
             >
               Start Battle
             </button>
