@@ -43,3 +43,54 @@ export function validateLogin({ email, password }) {
 
   return errors
 }
+
+const DIFFICULTIES = ['easy', 'medium', 'hard']
+const LANGUAGES = ['javascript', 'python', 'cpp']
+
+// Checks room settings and returns { errors, settings } with cleaned-up values.
+// Missing fields fall back to defaults.
+export function validateRoomSettings(input = {}) {
+  const errors = {}
+  const settings = {}
+
+  const topic = input.topic === undefined ? 'Any' : input.topic
+  if (typeof topic !== 'string' || topic.trim().length > 100) {
+    errors.topic = 'Topic must be text of at most 100 characters'
+  } else {
+    settings.topic = topic.trim() || 'Any'
+  }
+
+  const difficulty = input.difficulty ?? 'medium'
+  if (!DIFFICULTIES.includes(difficulty)) {
+    errors.difficulty = 'Difficulty must be easy, medium or hard'
+  } else {
+    settings.difficulty = difficulty
+  }
+
+  const timeLimit = Number(input.timeLimit ?? 30)
+  if (!Number.isInteger(timeLimit) || timeLimit < 5 || timeLimit > 120) {
+    errors.timeLimit = 'Time limit must be a whole number from 5 to 120 minutes'
+  } else {
+    settings.timeLimit = timeLimit
+  }
+
+  const maxPlayers = Number(input.maxPlayers ?? 10)
+  if (!Number.isInteger(maxPlayers) || maxPlayers < 2 || maxPlayers > 50) {
+    errors.maxPlayers = 'Max players must be a whole number from 2 to 50'
+  } else {
+    settings.maxPlayers = maxPlayers
+  }
+
+  const languages = input.languages ?? LANGUAGES
+  if (
+    !Array.isArray(languages) ||
+    languages.length === 0 ||
+    !languages.every((l) => LANGUAGES.includes(l))
+  ) {
+    errors.languages = 'Pick at least one language: javascript, python or cpp'
+  } else {
+    settings.languages = [...new Set(languages)]
+  }
+
+  return { errors, settings }
+}

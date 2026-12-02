@@ -1,19 +1,54 @@
-import { useNavigate } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../hooks/useAuth.js'
+import api, { parseApiError } from '../api/client.js'
+import { ROOM_CODE_REGEX } from '../constants/rooms.js'
 
 const ROLE_LABELS = { admin: 'Admin', host: 'Host', player: 'Player' }
 
 export default function Dashboard() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  // A message passed from another page, e.g. "You were removed from room ABC123"
+  const notice = location.state?.notice
+
+  const [code, setCode] = useState('')
+  const [joinError, setJoinError] = useState('')
+  const [joining, setJoining] = useState(false)
 
   const handleLogout = () => {
     logout()
     navigate('/login')
   }
 
+  const handleJoin = async (e) => {
+    e.preventDefault()
+    const clean = code.trim().toUpperCase()
+    if (!ROOM_CODE_REGEX.test(clean)) {
+      setJoinError('Room codes are 6 letters or numbers')
+      return
+    }
+    setJoinError('')
+    setJoining(true)
+    try {
+      const res = await api.post('/rooms/join', { code: clean })
+      navigate(`/rooms/${res.data.room.code}`)
+    } catch (err) {
+      setJoinError(parseApiError(err).message)
+    } finally {
+      setJoining(false)
+    }
+  }
+
   return (
-    <div className="max-w-3xl mx-auto px-4 py-16">
+    <div className="max-w-3xl mx-auto px-4 py-12 space-y-6">
+      {notice && (
+        <div className="rounded-md bg-yellow-500/15 border border-yellow-500/40 px-4 py-3 text-yellow-200">
+          {notice}
+        </div>
+      )}
+
       <div className="bg-slate-800 rounded-xl p-8 shadow-lg">
         <h1 className="text-3xl font-bold text-white">Welcome, {user.name}</h1>
         <p className="text-slate-400 mt-1">{user.email}</p>
@@ -31,10 +66,57 @@ export default function Dashboard() {
 
         <button
           onClick={handleLogout}
-          className="mt-8 rounded-md bg-red-600 hover:bg-red-500 px-4 py-2 font-medium text-white"
+          className="mt-6 rounded-md bg-red-600 hover:bg-red-500 px-4 py-2 font-medium text-white"
         >
           Logout
         </button>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        {user.role === 'host' && (
+          <div className="bg-slate-800 rounded-xl p-6 shadow-lg flex flex-col">
+            <h2 className="text-xl font-semibold text-white">Host a battle</h2>
+            <p className="text-slate-400 text-sm mt-1 flex-1">
+              Create a room, pick the settings and share the code with your players.
+            </p>
+            <Link
+              to="/rooms/new"
+              className="mt-4 text-center rounded-md bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-medium text-white"
+            >
+              Create Room
+            </Link>
+          </div>
+        )}
+
+        <form onSubmit={handleJoin} noValidate className="bg-slate-800 rounded-xl p-6 shadow-lg">
+          <h2 className="text-xl font-semibold text-white">Join a room</h2>
+          <p className="text-slate-400 text-sm mt-1">Enter the 6-character code from your host.</p>
+          <div className="mt-4 flex gap-2">
+            <input
+              value={code}
+              onChange={(e) => {
+                setCode(e.target.value.toUpperCase())
+                setJoinError('')
+              }}
+              maxLength={6}
+              placeholder="ABC123"
+              aria-label="Room code"
+              className={`flex-1 min-w-0 rounded-md bg-slate-900 border px-3 py-2 font-mono tracking-widest text-white uppercase outline-none focus:ring-2 ${
+                joinError
+                  ? 'border-red-500 focus:ring-red-500/40'
+                  : 'border-slate-600 focus:ring-indigo-500/40 focus:border-indigo-500'
+              }`}
+            />
+            <button
+              type="submit"
+              disabled={joining}
+              className="rounded-md bg-green-600 hover:bg-green-500 disabled:opacity-60 px-4 py-2 font-medium text-white"
+            >
+              {joining ? 'Joining...' : 'Join'}
+            </button>
+          </div>
+          {joinError && <p className="mt-2 text-sm text-red-400">{joinError}</p>}
+        </form>
       </div>
     </div>
   )

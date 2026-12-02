@@ -6,9 +6,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
-    // Forward /api calls to the Express server during development
+    // Forward API calls and the Socket.io connection to the Express server during development
     proxy: {
       '/api': 'http://localhost:5000',
+      '/socket.io': { target: 'http://localhost:5000', ws: true },
     },
   },
 })

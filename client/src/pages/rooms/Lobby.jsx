@@ -1,0 +1,256 @@
+import { useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import useAuth from '../../hooks/useAuth.js'
+import api, { parseApiError } from '../../api/client.js'
+import { getSocket } from '../../socket/socket.js'
+import { DIFFICULTY_STYLES, LANGUAGE_LABELS } from '../../constants/rooms.js'
+
+export default function Lobby() {
+  const { code: rawCode } = useParams()
+  const code = rawCode.toUpperCase()
+  const { user } = useAuth()
+  const navigate = useNavigate()
+
+  const [room, setRoom] = useState(null)
+  const [error, setError] = useState('')
+  const [joined, setJoined] = useState(false) // true once we are the host or a player
+  const [liveError, setLiveError] = useState('')
+  const [copied, setCopied] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  // 1. Load the room. Opening a shared link to a room you are not in joins it automatically.
+  useEffect(() => {
+    let cancelled = false
+    ;(async () => {
+      try {
+        let r = (await api.get(`/rooms/${code}`)).data.room
+        if (r.status === 'ended') throw new Error('This room has been closed.')
+        const isMember = r.host.id === user.id || r.players.some((p) => p.id === user.id)
+        if (!isMember) r = (await api.post('/rooms/join', { code })).data.room
+        if (!cancelled) {
+          setRoom(r)
+          setJoined(true)
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.response ? parseApiError(err).message : err.message)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [code, user.id])
+
+  // 2. Once we are in the room, listen for live updates over Socket.io
+  useEffect(() => {
+    if (!joined) return
+    const socket = getSocket()
+    const leaveToDashboard = (notice) => navigate('/dashboard', { replace: true, state: { notice } })
+
+    const subscribe = () => {
+      setLiveError('')
+      socket.emit('lobby:subscribe', { code })
+    }
+    const onUpdate = ({ room: r }) => r.code === code && setRoom(r)
+    const onKicked = (p) => p.code === code && leaveToDashboard(`You were removed from room ${code} by the host.`)
+    const onClosed = (p) => p.code === code && leaveToDashboard(`Room ${code} was closed.`)
+    const onLobbyError = ({ message }) => setLiveError(message)
+    const onConnectError = () => setLiveError('Live updates are not connected. Retrying...')
+
+    socket.on('connect', subscribe) // also re-subscribes after a reconnect
+    socket.on('connect_error', onConnectError)
+    socket.on('lobby:update', onUpdate)
+    socket.on('lobby:kicked', onKicked)
+    socket.on('lobby:closed', onClosed)
+    socket.on('lobby:error', onLobbyError)
+    if (socket.connected) subscribe()
+
+    return () => {
+      socket.emit('lobby:unsubscribe', { code })
+      socket.off('connect', subscribe)
+      socket.off('connect_error', onConnectError)
+      socket.off('lobby:update', onUpdate)
+      socket.off('lobby:kicked', onKicked)
+      socket.off('lobby:closed', onClosed)
+      socket.off('lobby:error', onLobbyError)
+    }
+  }, [joined, code, navigate])
+
+  if (error) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-20 text-center">
+        <p className="text-red-300 bg-red-500/15 border border-red-500/40 rounded-md px-4 py-3">{error}</p>
+        <Link to="/dashboard" className="inline-block mt-6 text-indigo-400 hover:underline">
+          Back to dashboard
+        </Link>
+      </div>
+    )
+  }
+
+  if (!room) {
+    return <p className="text-center text-slate-400 mt-20">Loading room...</p>
+  }
+
+  const isHost = room.host.id === user.id
+  const { settings } = room
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(room.code)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setLiveError('Could not copy. Select the code and copy it manually.')
+    }
+  }
+
+  const leaveRoom = async () => {
+    if (isHost && !window.confirm('Close this room for everyone?')) return
+    setBusy(true)
+    try {
+      await api.post(`/rooms/${room.code}/leave`)
+      navigate('/dashboard', { replace: true })
+    } catch (err) {
+      setLiveError(parseApiError(err).message)
+      setBusy(false)
+    }
+  }
+
+  const kick = async (player) => {
+    if (!window.confirm(`Remove ${player.name} from the room?`)) return
+    try {
+      await api.post(`/rooms/${room.code}/kick`, { userId: player.id })
+    } catch (err) {
+      setLiveError(parseApiError(err).message)
+    }
+  }
+
+  return (
+    <div className="max-w-5xl mx-auto px-4 py-10 space-y-6">
+      {liveError && (
+        <div className="rounded-md bg-yellow-500/15 border border-yellow-500/40 px-4 py-3 text-yellow-200">
+          {liveError}
+        </div>
+      )}
+
+      {/* Room code + actions */}
+      <div className="bg-slate-800 rounded-xl p-6 shadow-lg flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-xs uppercase tracking-wide text-slate-500">Room code</p>
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-4xl font-bold tracking-[0.3em] text-white">{room.code}</span>
+            <button
+              onClick={copyCode}
+              className="rounded-md border border-slate-600 hover:bg-slate-700 px-3 py-1 text-sm text-slate-300"
+            >
+              {copied ? 'Copied!' : 'Copy'}
+            </button>
+          </div>
+          <p className="text-sm text-slate-400 mt-1">
+            Hosted by <span className="text-white">{room.host.name}</span>
+          </p>
+        </div>
+
+        <div className="flex gap-3">
+          {isHost && (
+            <button
+              disabled
+              title="Battles arrive in a later module"
+              className="rounded-md bg-green-600 px-5 py-2 font-medium text-white opacity-50 cursor-not-allowed"
+            >
+              Start Battle
+            </button>
+          )}
+          <button
+            onClick={leaveRoom}
+            disabled={busy}
+            className="rounded-md bg-red-600 hover:bg-red-500 disabled:opacity-60 px-5 py-2 font-medium text-white"
+          >
+            {isHost ? 'Close Room' : 'Leave Room'}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-3">
+        {/* Settings */}
+        <div className="bg-slate-800 rounded-xl p-6 shadow-lg">
+          <h2 className="text-lg font-semibold text-white mb-4">Settings</h2>
+          <dl className="space-y-3 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-slate-400">Topic</dt>
+              <dd className="text-white text-right">{settings.topic}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-400">Difficulty</dt>
+              <dd className={`capitalize font-medium ${DIFFICULTY_STYLES[settings.difficulty]}`}>
+                {settings.difficulty}
+              </dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-400">Time limit</dt>
+              <dd className="text-white">{settings.timeLimit} min</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-400">Max players</dt>
+              <dd className="text-white">{settings.maxPlayers}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-slate-400">Languages</dt>
+              <dd className="text-white text-right">
+                {settings.languages.map((l) => LANGUAGE_LABELS[l]).join(', ')}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        {/* Players */}
+        <div className="bg-slate-800 rounded-xl p-6 shadow-lg md:col-span-2">
+          <h2 className="text-lg font-semibold text-white mb-4">
+            Players{' '}
+            <span className="text-slate-400 font-normal">
+              ({room.players.length}/{settings.maxPlayers})
+            </span>
+          </h2>
+
+          {room.players.length === 0 ? (
+            <p className="text-slate-400 text-sm">
+              No players yet. Share the code <span className="font-mono text-white">{room.code}</span> to invite
+              people.
+            </p>
+          ) : (
+            <ul className="divide-y divide-slate-700">
+              {room.players.map((p) => (
+                <li key={p.id} className="flex items-center justify-between py-3">
+                  <div className="flex items-center gap-3">
+                    <span
+                      title={p.online ? 'In the lobby' : 'Not connected'}
+                      className={`h-2.5 w-2.5 rounded-full ${p.online ? 'bg-green-400' : 'bg-slate-600'}`}
+                    />
+                    <span className="text-white">
+                      {p.name}
+                      {p.id === user.id && <span className="text-slate-400"> (you)</span>}
+                    </span>
+                    <span className="text-xs text-indigo-300 bg-indigo-500/15 rounded px-2 py-0.5">
+                      {p.rating}
+                    </span>
+                  </div>
+                  {isHost && (
+                    <button
+                      onClick={() => kick(p)}
+                      className="rounded-md border border-red-500/50 text-red-300 hover:bg-red-500/15 px-3 py-1 text-sm"
+                    >
+                      Kick
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!isHost && (
+            <p className="mt-6 text-sm text-slate-400">Waiting for the host to start the battle...</p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

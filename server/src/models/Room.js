@@ -1,0 +1,62 @@
+import mongoose from 'mongoose'
+
+export const DIFFICULTIES = ['easy', 'medium', 'hard']
+export const LANGUAGES = ['javascript', 'python', 'cpp']
+export const ROOM_STATUSES = ['waiting', 'live', 'ended']
+
+const settingsSchema = new mongoose.Schema(
+  {
+    topic: { type: String, trim: true, maxlength: 100, default: 'Any' },
+    difficulty: { type: String, enum: DIFFICULTIES, default: 'medium' },
+    timeLimit: { type: Number, min: 5, max: 120, default: 30 }, // minutes
+    maxPlayers: { type: Number, min: 2, max: 50, default: 10 },
+    languages: {
+      type: [{ type: String, enum: LANGUAGES }],
+      default: () => [...LANGUAGES],
+    },
+  },
+  { _id: false }
+)
+
+const roomSchema = new mongoose.Schema(
+  {
+    code: { type: String, required: true, unique: true, uppercase: true },
+    host: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    settings: { type: settingsSchema, default: () => ({}) },
+    // The host is not counted here: players are the people who compete
+    players: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    // Players removed by the host; they cannot rejoin this room
+    kickedPlayers: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
+    status: { type: String, enum: ROOM_STATUSES, default: 'waiting' },
+  },
+  { timestamps: true }
+)
+
+roomSchema.methods.isHost = function (userId) {
+  return this.host._id.toString() === userId.toString()
+}
+
+roomSchema.methods.hasPlayer = function (userId) {
+  return this.players.some((p) => p._id.toString() === userId.toString())
+}
+
+// The shape sent to the client. Call after populating host and players.
+// onlineIds: a Set of user ids that currently have the lobby open.
+roomSchema.methods.toPublic = function (onlineIds = new Set()) {
+  const person = (u) => ({
+    id: u._id.toString(),
+    name: u.name,
+    rating: u.rating,
+    online: onlineIds.has(u._id.toString()),
+  })
+  return {
+    code: this.code,
+    host: person(this.host),
+    settings: this.settings,
+    players: this.players.map(person),
+    status: this.status,
+    createdAt: this.createdAt,
+  }
+}
+
+export default mongoose.model('Room', roomSchema)

@@ -17,6 +17,9 @@ const io = new Server(server, {
 })
 registerSockets(io)
 
+// Lets controllers send socket events: req.app.get('io')
+app.set('io', io)
+
 await connectDB()
 
 server.listen(env.PORT, () => {

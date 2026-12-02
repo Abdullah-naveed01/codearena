@@ -5,6 +5,8 @@ import Home from './pages/Home.jsx'
 import Login from './pages/auth/Login.jsx'
 import Signup from './pages/auth/Signup.jsx'
 import Dashboard from './pages/Dashboard.jsx'
+import CreateRoom from './pages/rooms/CreateRoom.jsx'
+import Lobby from './pages/rooms/Lobby.jsx'
 
 export default function App() {
   return (
@@ -18,6 +20,12 @@ export default function App() {
         {/* Only logged-in users */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/rooms/:code" element={<Lobby />} />
+        </Route>
+
+        {/* Only hosts */}
+        <Route element={<ProtectedRoute roles={['host']} />}>
+          <Route path="/rooms/new" element={<CreateRoom />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

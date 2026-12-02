@@ -61,6 +61,9 @@ A real-time multiplayer coding battle platform. Built as a **Web Technologies se
 - Auth (M1, done): JWT in `Authorization: Bearer <token>`, valid for 7 days. `protect` reloads the user from the DB on every request; restrict by role with `requireRole('admin', ...)`. Signup can only create `player` or `host`. Admins are made with `npm run make-admin -- <email>` (in `server/`).
 - Client auth: the token is stored in localStorage (`codearena_token`) and the axios instance in `client/src/api/client.js` attaches it to every request. `useAuth()` gives `{ user, loading, login, register, logout }`. Wrap protected routes in `<ProtectedRoute roles={[...]} />`.
 
+- Rooms (M3, done): a `Room` has a 6-character `code` with no 0/O/1/I/L, plus `host`, `settings`, `players`, `kickedPlayers` and `status` (waiting/live/ended). The host is not in `players` and does not count toward `maxPlayers`. REST endpoints at `/api/rooms` handle create, join, leave and kick. When the host leaves, the room closes (`status: ended`).
+- Sockets: clients connect with `io({ auth: { token } })` and the server checks the JWT (`sockets/index.js`). Each socket joins `user:<id>`, and lobby sockets also join `room:<CODE>`. REST controllers change the data, then broadcast with `emitLobbyUpdate(io, code)`; they get `io` from `req.app.get('io')`. Events: `lobby:subscribe`/`lobby:unsubscribe` (client → server) and `lobby:update`/`lobby:kicked`/`lobby:closed`/`lobby:error` (server → client). On the client, use the shared socket from `getSocket()` in `client/src/socket/socket.js`.
+
 ## Build Order (approved)
 
 M1 → M3 → M5 → M6 → M7 → M8 (core battle loop), then M4, M9, M2, then M10–M12.

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import api, { TOKEN_KEY } from '../api/client.js'
 import { AuthContext } from './authContext.js'
+import { disconnectSocket } from '../socket/socket.js'
 
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
@@ -38,6 +39,7 @@ export default function AuthProvider({ children }) {
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY)
+    disconnectSocket()
     setUser(null)
   }, [])
 
