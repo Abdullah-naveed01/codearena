@@ -155,7 +155,7 @@ export async function endBattleEarly(code) {
   const battle = await Battle.findOneAndUpdate(
     { code, status: 'live', endsAt: { $gt: now } },
     { endsAt: now, endReason: 'host_ended' },
-    { new: true }
+    { returnDocument: 'after' } // return the updated document
   )
   if (!battle) throw new AppError(400, 'This battle is already ending')
   await Room.updateOne({ code }, { endsAt: now })
@@ -205,7 +205,7 @@ export async function finishBattle(code) {
     const battle = await Battle.findOneAndUpdate(
       { code, status: { $in: ['live', 'finishing'] } },
       { status: 'finishing' },
-      { new: true }
+      { returnDocument: 'after' } // return the updated document
     )
     if (!battle) return
     await emitBattleUpdate(code)
