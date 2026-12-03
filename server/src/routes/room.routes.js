@@ -8,6 +8,7 @@ import {
   startBattle,
 } from '../controllers/room.controller.js'
 import { getProblem, runCode, submitCode } from '../controllers/judge.controller.js'
+import { endBattle, getBattle } from '../controllers/battle.controller.js'
 import { protect, requireRole } from '../middleware/auth.js'
 
 const router = Router()
@@ -26,5 +27,9 @@ router.post('/:code/start', startBattle)
 router.get('/:code/problem', getProblem)
 router.post('/:code/run', runCode)
 router.post('/:code/submit', submitCode)
+
+// Battle state, leaderboard and results (M7, M8)
+router.get('/:code/battle', getBattle)
+router.post('/:code/end', endBattle)
 
 export default router

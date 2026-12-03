@@ -4,7 +4,6 @@ import useAuth from '../../hooks/useAuth.js'
 import api, { parseApiError } from '../../api/client.js'
 import { getSocket } from '../../socket/socket.js'
 import { DIFFICULTY_STYLES, LANGUAGE_LABELS } from '../../constants/rooms.js'
-import CountdownTimer from '../../components/battle/CountdownTimer.jsx'
 
 export default function Lobby() {
   const { code: rawCode } = useParams()
@@ -26,11 +25,18 @@ export default function Lobby() {
     ;(async () => {
       try {
         let r = (await api.get(`/rooms/${code}`)).data.room
-        if (r.status === 'ended') throw new Error('This room has been closed.')
         const isPlayer = r.players.some((p) => p.id === user.id)
-        // The battle already started (e.g. this page was refreshed): players go straight to the arena
-        if (r.status === 'live' && isPlayer) {
-          if (!cancelled) navigate(`/rooms/${code}/battle`, { replace: true })
+        const isRoomHost = r.host.id === user.id
+        // A battle was played here: show its results
+        if (r.status === 'ended' && r.startedAt && (isPlayer || isRoomHost)) {
+          if (!cancelled) navigate(`/rooms/${code}/results`, { replace: true })
+          return
+        }
+        if (r.status === 'ended') throw new Error('This room has been closed.')
+        // The battle already started (e.g. this page was refreshed): the host goes to the host view,
+        // players go straight back into the arena
+        if (r.status === 'live' && (isPlayer || isRoomHost)) {
+          if (!cancelled) navigate(`/rooms/${code}/${isRoomHost ? 'host' : 'battle'}`, { replace: true })
           return
         }
         if (r.host.id !== user.id && !isPlayer) r = (await api.post('/rooms/join', { code })).data.room
@@ -60,9 +66,9 @@ export default function Lobby() {
     const onUpdate = ({ room: r }) => r.code === code && setRoom(r)
     const onKicked = (p) => p.code === code && leaveToDashboard(`You were removed from room ${code} by the host.`)
     const onClosed = (p) => p.code === code && leaveToDashboard(`Room ${code} was closed.`)
-    // The host started the battle. The host stays here; players move to the arena.
+    // The host started the battle: the host opens the host view, players open the arena
     const onBattleStarted = (p) => {
-      if (p.code === code && !isHost) navigate(`/rooms/${code}/battle`, { replace: true })
+      if (p.code === code) navigate(`/rooms/${code}/${isHost ? 'host' : 'battle'}`, { replace: true })
     }
     const onLobbyError = ({ message }) => setLiveError(message)
     const onConnectError = () => setLiveError('Live updates are not connected. Retrying...')
@@ -127,12 +133,13 @@ export default function Lobby() {
     }
   }
 
-  // The server marks the room live and broadcasts battle:started, which moves the players to the arena
+  // The server marks the room live and broadcasts battle:started, which moves the players to the arena.
+  // The host goes to the host view.
   const startBattle = async () => {
     setBusy(true)
     try {
-      const { data } = await api.post(`/rooms/${room.code}/start`)
-      setRoom(data.room)
+      await api.post(`/rooms/${room.code}/start`)
+      navigate(`/rooms/${room.code}/host`, { replace: true })
     } catch (err) {
       setLiveError(parseApiError(err).message)
     } finally {
@@ -154,16 +161,6 @@ export default function Lobby() {
       {liveError && (
         <div className="rounded-md bg-yellow-500/15 border border-yellow-500/40 px-4 py-3 text-yellow-200">
           {liveError}
-        </div>
-      )}
-
-      {room.status === 'live' && (
-        <div className="rounded-xl bg-green-500/10 border border-green-500/40 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="font-semibold text-green-300">Battle in progress</p>
-            <p className="text-sm text-slate-400">Players are solving the problem. The live spectator view arrives in a later module.</p>
-          </div>
-          <CountdownTimer endsAt={room.endsAt} serverTime={room.serverTime} />
         </div>
       )}
 

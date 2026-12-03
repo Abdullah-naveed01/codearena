@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Editor from '@monaco-editor/react'
 import '../../editor/monacoSetup.js'
 import useAuth from '../../hooks/useAuth.js'
+import useBattle from '../../hooks/useBattle.js'
 import api, { parseApiError } from '../../api/client.js'
 import { getSocket } from '../../socket/socket.js'
 import { LANGUAGE_LABELS } from '../../constants/rooms.js'
 import { loadCode, loadLanguage, saveCode, saveLanguage } from '../../utils/codeStorage.js'
 import CountdownTimer from '../../components/battle/CountdownTimer.jsx'
+import Leaderboard from '../../components/battle/Leaderboard.jsx'
 import ProblemPanel from '../../components/battle/ProblemPanel.jsx'
 import ResultPanel from '../../components/battle/ResultPanel.jsx'
 
@@ -20,30 +22,52 @@ const EDITOR_OPTIONS = {
   padding: { top: 12 },
 }
 
-// Saved code for a language, or that language's starter template
-function savedOrStarterCode(roomCode, userId, problem, lang) {
-  return loadCode(roomCode, userId, lang) ?? problem.starterCode[lang] ?? ''
-}
+// The code in the editor is sent to the server this long after the player stops typing.
+// The server auto-submits it when time runs out, and gives it back if the player switches device.
+const DRAFT_SAVE_DELAY_MS = 1500
 
 export default function BattleArena() {
   const { code: rawCode } = useParams()
   const roomCode = rawCode.toUpperCase()
   const { user } = useAuth()
   const navigate = useNavigate()
+  const { battle, clockOffset, error: battleError, notice } = useBattle(roomCode)
 
   const [room, setRoom] = useState(null)
   const [problem, setProblem] = useState(null) // from the server, without hidden tests
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [loadError, setLoadError] = useState('')
   const [language, setLanguage] = useState(null)
   const [code, setCode] = useState('')
-  const [timeUp, setTimeUp] = useState(false)
+  const [expired, setExpired] = useState(false) // our timer reached zero
 
   // Judge state: which action is running ('run' | 'submit' | null) and the last result
   const [judging, setJudging] = useState(null)
   const [result, setResult] = useState(null) // { type: 'run' | 'submit', data } or { type: 'error', message }
 
-  // 1. Load the room and the problem, and check that we are a player in a live battle
+  // 1. Send the latest code to the server (a short while after typing stops)
+  const pendingDraft = useRef(null)
+  const draftTimer = useRef(null)
+
+  const sendDraft = useCallback(() => {
+    clearTimeout(draftTimer.current)
+    if (!pendingDraft.current) return
+    getSocket().emit('battle:code', { code: roomCode, ...pendingDraft.current })
+    pendingDraft.current = null
+  }, [roomCode])
+
+  const queueDraft = useCallback(
+    (lang, source) => {
+      pendingDraft.current = { language: lang, source }
+      clearTimeout(draftTimer.current)
+      draftTimer.current = setTimeout(sendDraft, DRAFT_SAVE_DELAY_MS)
+    },
+    [sendDraft]
+  )
+
+  // Leaving the page: send any code that was not sent yet
+  useEffect(() => sendDraft, [sendDraft])
+
+  // 2. Load the room, the problem and our saved code, and check that we are a player in this battle
   useEffect(() => {
     let cancelled = false
     ;(async () => {
@@ -51,74 +75,57 @@ export default function BattleArena() {
         const r = (await api.get(`/rooms/${roomCode}`)).data.room
         if (cancelled) return
 
-        // The host watches from the lobby; players only come here once the battle is live
-        if (r.host.id === user.id || r.status === 'waiting') {
-          return navigate(`/rooms/${roomCode}`, { replace: true })
-        }
-        if (r.status === 'ended') throw new Error('This battle has ended.')
+        if (r.host.id === user.id) return navigate(`/rooms/${roomCode}/host`, { replace: true })
+        if (r.status === 'waiting') return navigate(`/rooms/${roomCode}`, { replace: true })
         if (!r.players.some((p) => p.id === user.id)) throw new Error('You are not a player in this battle.')
 
-        const p = (await api.get(`/rooms/${roomCode}/problem`)).data.problem
+        const [problemRes, battleRes] = await Promise.all([
+          api.get(`/rooms/${roomCode}/problem`),
+          api.get(`/rooms/${roomCode}/battle`), // includes our code saved on the server
+        ])
         if (cancelled) return
+        const p = problemRes.data.problem
+        const draft = battleRes.data.draft
 
-        // Pick the last language used here, if the room still allows it
-        const saved = loadLanguage(roomCode, user.id)
-        const lang = r.settings.languages.includes(saved) ? saved : r.settings.languages[0]
+        // Pick the language and code to start with. This browser's saved code comes first; otherwise
+        // the code saved on the server (e.g. the player came back on another computer); otherwise the starter code.
+        const allowed = r.settings.languages
+        const lang = [loadLanguage(roomCode, user.id), draft?.language].find((l) => allowed.includes(l)) ?? allowed[0]
+        const startCode =
+          loadCode(roomCode, user.id, lang) ?? (draft?.language === lang ? draft.code : null) ?? p.starterCode[lang] ?? ''
 
         setProblem(p)
         setLanguage(lang)
-        setCode(savedOrStarterCode(roomCode, user.id, p, lang))
+        setCode(startCode)
         setRoom(r)
+        queueDraft(lang, startCode) // make sure the server has it
       } catch (err) {
-        if (!cancelled) setError(err.response ? parseApiError(err).message : err.message)
+        if (!cancelled) setLoadError(err.response ? parseApiError(err).message : err.message)
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [roomCode, user.id, navigate])
+  }, [roomCode, user.id, navigate, queueDraft])
 
-  // 2. Listen for the host closing the room or kicking us
-  useEffect(() => {
-    if (!room) return
-    const socket = getSocket()
-    const leaveToDashboard = (message) => navigate('/dashboard', { replace: true, state: { notice: message } })
-
-    const subscribe = () => socket.emit('lobby:subscribe', { code: roomCode })
-    const onKicked = (p) => p.code === roomCode && leaveToDashboard(`You were removed from room ${roomCode} by the host.`)
-    const onClosed = (p) => p.code === roomCode && leaveToDashboard(`Room ${roomCode} was closed by the host.`)
-    const onConnectError = () => setNotice('Live connection lost. Retrying... (your code is still saved)')
-    const onConnect = () => {
-      setNotice('')
-      subscribe()
-    }
-
-    socket.on('connect', onConnect)
-    socket.on('connect_error', onConnectError)
-    socket.on('lobby:kicked', onKicked)
-    socket.on('lobby:closed', onClosed)
-    if (socket.connected) subscribe()
-
-    return () => {
-      socket.emit('lobby:unsubscribe', { code: roomCode })
-      socket.off('connect', onConnect)
-      socket.off('connect_error', onConnectError)
-      socket.off('lobby:kicked', onKicked)
-      socket.off('lobby:closed', onClosed)
-    }
-  }, [room, roomCode, navigate])
-
-  const handleTimeUp = useCallback(() => setTimeUp(true), [])
+  // When our timer hits zero, send the latest code right away (the server waits a few seconds for it)
+  const handleExpire = useCallback(() => {
+    setExpired(true)
+    sendDraft()
+  }, [sendDraft])
 
   const changeLanguage = (lang) => {
+    const newCode = loadCode(roomCode, user.id, lang) ?? problem.starterCode[lang] ?? ''
     setLanguage(lang)
-    setCode(savedOrStarterCode(roomCode, user.id, problem, lang))
+    setCode(newCode)
     saveLanguage(roomCode, user.id, lang)
+    queueDraft(lang, newCode)
   }
 
   const changeCode = (value = '') => {
     setCode(value)
     saveCode(roomCode, user.id, language, value)
+    queueDraft(language, value)
   }
 
   const resetCode = () => {
@@ -140,6 +147,7 @@ export default function BattleArena() {
     }
   }
 
+  const error = loadError || battleError
   if (error) {
     return (
       <div className="max-w-md mx-auto px-4 py-20 text-center">
@@ -151,11 +159,19 @@ export default function BattleArena() {
     )
   }
 
-  if (!room) {
+  if (!room || !battle || language === null) {
     return <p className="text-center text-slate-400 mt-20">Loading battle...</p>
   }
 
+  const timeUp = expired || battle.status !== 'live'
   const actionsDisabled = timeUp || judging !== null
+
+  let banner = notice
+  if (battle.status === 'finishing') {
+    banner = "Time's up! Judging the final submissions... the results will open in a moment."
+  } else if (timeUp) {
+    banner = `${battle.endReason === 'host_ended' ? 'The host ended the battle.' : "Time's up!"} Your latest code will be submitted automatically.`
+  }
 
   return (
     // Fill the screen below the 3.5rem navbar
@@ -166,7 +182,7 @@ export default function BattleArena() {
           Room <span className="font-mono text-white">{room.code}</span>
         </div>
 
-        <CountdownTimer endsAt={room.endsAt} serverTime={room.serverTime} onExpire={handleTimeUp} />
+        <CountdownTimer endsAt={battle.endsAt} clockOffset={clockOffset} onExpire={handleExpire} />
 
         <div className="flex items-center gap-2">
           <select
@@ -208,15 +224,13 @@ export default function BattleArena() {
         </div>
       </div>
 
-      {(notice || timeUp) && (
-        <div className="px-4 py-2 text-sm bg-yellow-500/15 border-b border-yellow-500/40 text-yellow-200">
-          {timeUp ? "Time's up! The editor is now read-only." : notice}
-        </div>
+      {banner && (
+        <div className="px-4 py-2 text-sm bg-yellow-500/15 border-b border-yellow-500/40 text-yellow-200">{banner}</div>
       )}
 
-      {/* Problem on the left; editor with the result panel under it on the right (stacked on small screens) */}
+      {/* Problem | editor with the result panel under it | leaderboard (stacked on small screens) */}
       <div className="flex flex-col lg:flex-row flex-1 min-h-0">
-        <div className="h-2/5 lg:h-auto lg:w-2/5 border-b lg:border-b-0 lg:border-r border-slate-700 bg-slate-800/50">
+        <div className="h-2/5 lg:h-auto lg:w-1/3 border-b lg:border-b-0 lg:border-r border-slate-700 bg-slate-800/50">
           <ProblemPanel problem={problem} />
         </div>
         <div className="flex flex-col flex-1 min-h-0 min-w-0">
@@ -234,6 +248,9 @@ export default function BattleArena() {
           <div className="h-64 shrink-0 border-t border-slate-700 bg-slate-800">
             <ResultPanel judging={judging} result={result} />
           </div>
+        </div>
+        <div className="h-48 lg:h-auto lg:w-64 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-700 bg-slate-800/50">
+          <Leaderboard leaderboard={battle.leaderboard} meId={user.id} />
         </div>
       </div>
     </div>

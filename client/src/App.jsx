@@ -8,6 +8,8 @@ import Signup from './pages/auth/Signup.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 import CreateRoom from './pages/rooms/CreateRoom.jsx'
 import Lobby from './pages/rooms/Lobby.jsx'
+import HostView from './pages/battle/HostView.jsx'
+import Results from './pages/battle/Results.jsx'
 
 // Loaded only when a battle opens: the Monaco editor is large, so other pages stay fast
 const BattleArena = lazy(() => import('./pages/battle/BattleArena.jsx'))
@@ -25,6 +27,8 @@ export default function App() {
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/rooms/:code" element={<Lobby />} />
+          <Route path="/rooms/:code/host" element={<HostView />} />
+          <Route path="/rooms/:code/results" element={<Results />} />
           <Route
             path="/rooms/:code/battle"
             element={

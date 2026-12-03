@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import Room from '../models/Room.js'
+import Battle from '../models/Battle.js'
 import AppError from '../utils/AppError.js'
 import { generateRoomCode, normalizeRoomCode, ROOM_CODE_REGEX } from '../utils/roomCode.js'
 import { validateRoomSettings } from '../utils/validators.js'
@@ -10,6 +11,7 @@ import {
   lobbyChannel,
   userChannel,
 } from '../sockets/lobby.js'
+import { createBattle, emitBattleUpdate } from '../services/battle/battleEngine.js'
 
 // Read and check the :code in the URL, then load the room (404 if missing)
 async function loadRoom(rawCode) {
@@ -100,6 +102,13 @@ export async function leaveRoom(req, res) {
   const io = req.app.get('io')
   const userId = req.user._id
 
+  if (room.status === 'live') {
+    throw new AppError(
+      400,
+      room.isHost(userId) ? 'End the battle first, from the host view' : 'You cannot leave while the battle is running'
+    )
+  }
+
   if (room.isHost(userId)) {
     if (room.status !== 'ended') {
       room.status = 'ended'
@@ -133,6 +142,19 @@ export async function kickPlayer(req, res) {
   if (!mongoose.isValidObjectId(playerId) || !room.hasPlayer(playerId)) {
     throw new AppError(404, 'That player is not in this room')
   }
+  if (room.status === 'ended') {
+    throw new AppError(400, 'This battle is over')
+  }
+  // During a battle the player also leaves the leaderboard (and gets no rating change)
+  if (room.status === 'live') {
+    const removed = await Battle.updateOne(
+      { room: room._id, status: 'live' },
+      { $pull: { participants: { user: playerId } } }
+    )
+    if (!removed.matchedCount) {
+      throw new AppError(400, 'The battle is ending: players can no longer be removed')
+    }
+  }
 
   await Room.updateOne(
     { _id: room._id },
@@ -143,6 +165,7 @@ export async function kickPlayer(req, res) {
   io.to(userChannel(playerId)).emit('lobby:kicked', { code: room.code })
   io.in(userChannel(playerId)).socketsLeave(lobbyChannel(room.code))
   await emitLobbyUpdate(io, room.code)
+  if (room.status === 'live') await emitBattleUpdate(room.code)
 
   res.json({ message: 'Player removed' })
 }
@@ -173,6 +196,14 @@ export async function startBattle(req, res) {
   )
   if (!updated) {
     throw new AppError(409, 'This battle has already started')
+  }
+
+  // The battle record: players, timer and (later) results. It also starts the server-side timer.
+  try {
+    await createBattle(await findRoomByCode(room.code))
+  } catch (err) {
+    await Room.updateOne({ _id: room._id }, { status: 'waiting', startedAt: null, endsAt: null })
+    throw err
   }
 
   io.to(lobbyChannel(room.code)).emit('battle:started', { code: room.code })

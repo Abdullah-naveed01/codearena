@@ -1,11 +1,12 @@
 import Room from '../models/Room.js'
+import Battle from '../models/Battle.js'
 import AppError from '../utils/AppError.js'
 import { normalizeRoomCode } from '../utils/roomCode.js'
 import { getProblemForRoom, toPublicProblem } from '../problems/index.js'
-import { judgeSubmission, runExamples } from '../services/judge/judge.js'
+import { runExamples } from '../services/judge/judge.js'
+import { GRACE_PERIOD_MS, judgeAndRecord } from '../services/battle/battleEngine.js'
 
 const MAX_CODE_LENGTH = 64 * 1024 // characters
-const GRACE_PERIOD_MS = 3000 // accept a submission sent just before the timer hit zero
 
 // Users with a run or submission in progress: one at a time per user
 const busyUsers = new Set()
@@ -77,9 +78,15 @@ export async function runCode(req, res) {
 }
 
 // POST /api/rooms/:code/submit  { language, code }
-// Runs the code on every test (examples + hidden) and returns a verdict.
+// Runs the code on every test (examples + hidden), returns a verdict, saves the submission
+// and updates the live leaderboard.
 export async function submitCode(req, res) {
   const { room, language, code } = await readSubmission(req)
-  const result = await oneAtATime(req.user._id, () => judgeSubmission(getProblemForRoom(room), language, code))
+  const battle = await Battle.findOne({ room: room._id, status: 'live' }).select('_id')
+  if (!battle) {
+    throw new AppError(400, "Time's up: the battle is over")
+  }
+  const userId = req.user._id.toString()
+  const result = await oneAtATime(userId, () => judgeAndRecord({ room, battle, userId, language, code }))
   res.json({ result })
 }

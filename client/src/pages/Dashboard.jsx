@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../hooks/useAuth.js'
 import api, { parseApiError } from '../api/client.js'
 import { ROOM_CODE_REGEX } from '../constants/rooms.js'
+import { formatRatingChange, ratingChangeColor } from '../utils/format.js'
 
 const ROLE_LABELS = { admin: 'Admin', host: 'Host', player: 'Player' }
 
 export default function Dashboard() {
-  const { user, logout } = useAuth()
+  const { user, logout, refreshUser } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   // A message passed from another page, e.g. "You were removed from room ABC123"
@@ -16,6 +17,18 @@ export default function Dashboard() {
   const [code, setCode] = useState('')
   const [joinError, setJoinError] = useState('')
   const [joining, setJoining] = useState(false)
+  // { active: { code, asHost } | null, recent: [...] } from GET /battles/mine
+  const [battles, setBattles] = useState(null)
+
+  // Fresh rating, a battle to rejoin, and recent results
+  useEffect(() => {
+    refreshUser()
+    api
+      .get('/battles/mine')
+      .then((res) => setBattles(res.data))
+      .catch(() => setBattles({ active: null, recent: [] }))
+  }, [refreshUser])
+  const lastChange = battles?.recent[0]?.ratingChange
 
   const handleLogout = () => {
     logout()
@@ -49,6 +62,24 @@ export default function Dashboard() {
         </div>
       )}
 
+      {battles?.active && (
+        <div className="rounded-xl bg-green-500/10 border border-green-500/40 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="font-semibold text-green-300">You have a battle in progress</p>
+            <p className="text-sm text-slate-400">
+              Room <span className="font-mono text-white">{battles.active.code}</span>
+              {battles.active.asHost ? ' (you are the host)' : ': your code and score are saved.'}
+            </p>
+          </div>
+          <Link
+            to={`/rooms/${battles.active.code}/${battles.active.asHost ? 'host' : 'battle'}`}
+            className="rounded-md bg-green-600 hover:bg-green-500 px-5 py-2 font-medium text-white"
+          >
+            Rejoin
+          </Link>
+        </div>
+      )}
+
       <div className="bg-slate-800 rounded-xl p-8 shadow-lg">
         <h1 className="text-3xl font-bold text-white">Welcome, {user.name}</h1>
         <p className="text-slate-400 mt-1">{user.email}</p>
@@ -60,7 +91,17 @@ export default function Dashboard() {
           </div>
           <div className="flex-1 rounded-lg bg-slate-900 p-4">
             <p className="text-xs uppercase tracking-wide text-slate-500">Rating</p>
-            <p className="text-lg font-semibold text-indigo-400">{user.rating}</p>
+            <p className="text-lg font-semibold text-indigo-400">
+              {user.rating}
+              {lastChange !== undefined && (
+                <span
+                  className={`ml-2 text-sm ${ratingChangeColor(lastChange)}`}
+                  title="Change after your last battle"
+                >
+                  {formatRatingChange(lastChange)}
+                </span>
+              )}
+            </p>
           </div>
         </div>
 
@@ -118,6 +159,36 @@ export default function Dashboard() {
           {joinError && <p className="mt-2 text-sm text-red-400">{joinError}</p>}
         </form>
       </div>
+
+      {battles?.recent.length > 0 && (
+        <div className="bg-slate-800 rounded-xl p-6 shadow-lg">
+          <h2 className="text-xl font-semibold text-white mb-4">Recent battles</h2>
+          <ul className="divide-y divide-slate-700">
+            {battles.recent.map((b) => (
+              <li key={b.code}>
+                <Link
+                  to={`/rooms/${b.code}/results`}
+                  className="flex flex-wrap items-center justify-between gap-2 py-3 hover:bg-slate-700/30 -mx-2 px-2 rounded"
+                >
+                  <span>
+                    <span className="text-white">{b.problemTitle}</span>
+                    <span className="text-sm text-slate-400">
+                      {' '}
+                      · rank #{b.rank} of {b.players} · {b.passed}/{b.total} tests
+                    </span>
+                  </span>
+                  <span className="text-sm">
+                    <span className="text-slate-400">{new Date(b.endedAt).toLocaleDateString()}</span>{' '}
+                    <span className={`font-semibold ${ratingChangeColor(b.ratingChange)}`}>
+                      {formatRatingChange(b.ratingChange)}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import User from '../models/User.js'
 import { verifyToken } from '../utils/token.js'
 import { registerLobbyHandlers, userChannel } from './lobby.js'
+import { registerBattleHandlers } from './battle.js'
 
 export function registerSockets(io) {
   // Every socket must send its JWT: io({ auth: { token } })
@@ -21,5 +22,6 @@ export function registerSockets(io) {
     socket.join(userChannel(socket.data.user.id))
 
     registerLobbyHandlers(io, socket)
+    registerBattleHandlers(io, socket)
   })
 }
