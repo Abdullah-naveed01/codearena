@@ -178,7 +178,9 @@ export default function BattleArena() {
   const actionsDisabled = locked || judging !== null
 
   let banner = notice
-  if (battle.status === 'finishing') {
+  if (battle.status === 'finishing' && battle.endReason === 'all_finished') {
+    banner = 'Every player has finished! The results will open in a moment.'
+  } else if (battle.status === 'finishing') {
     banner = "Time's up! Judging the final submissions... the results will open in a moment."
   } else if (timeUp && !finished) {
     banner = `${battle.endReason === 'host_ended' ? 'The host ended the battle.' : "Time's up!"} Your latest code will be submitted automatically.`

@@ -65,6 +65,7 @@ export default function HostView() {
   const banner =
     actionError ||
     notice ||
+    (battle.endReason === 'all_finished' && 'Every player has finished! The results will open in a moment.') ||
     (battle.status === 'finishing' && 'Judging the final submissions... the results will open in a moment.') ||
     (!live && 'Time is up. Waiting a few seconds for the last submissions...')
 

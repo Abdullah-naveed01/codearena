@@ -51,7 +51,7 @@ const battleSchema = new mongoose.Schema(
     startedAt: { type: Date, required: true },
     endsAt: { type: Date, required: true }, // moved earlier if the host ends the battle early
     endedAt: { type: Date, default: null },
-    endReason: { type: String, enum: ['time_up', 'host_ended', null], default: null },
+    endReason: { type: String, enum: ['time_up', 'host_ended', 'all_finished', null], default: null },
     status: { type: String, enum: BATTLE_STATUSES, default: 'live' },
     participants: [participantSchema],
   },

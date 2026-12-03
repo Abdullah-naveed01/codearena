@@ -166,7 +166,29 @@ export async function endBattleEarly(code) {
 }
 
 /*
-  Ends a battle: runs once, when the timer fires.
+  Every player has solved the problem or used all their attempts: nobody can submit anymore,
+  so end the battle right away (no grace period needed). Called after every judged submission
+  and after a kick.
+*/
+export async function endIfEveryoneDone(code) {
+  const battle = await findBattle({ code, status: 'live' })
+  if (!battle || battle.participants.length === 0) return
+  if (!battle.participants.every((p) => isDone(p, battle.maxAttempts))) return
+
+  const now = new Date()
+  const updated = await Battle.updateOne(
+    { _id: battle._id, status: 'live', endsAt: { $gt: now } },
+    { endsAt: now, endReason: 'all_finished' }
+  )
+  if (updated.modifiedCount !== 1) return // time already ran out: the timer ends it
+  await Room.updateOne({ code }, { endsAt: now })
+  io.to(lobbyChannel(code)).emit('battle:timer', { code, endsAt: now, serverTime: now })
+  console.log(`Battle ${code}: every player has finished`)
+  await finishBattle(code)
+}
+
+/*
+  Ends a battle: runs once, when the timer fires (or when every player has finished).
   1. Mark it "finishing" (no more submissions; players see "judging final submissions").
   2. Wait for submissions that are still being judged.
   3. Auto-submit each player's latest code.
@@ -325,6 +347,7 @@ export async function judgeAndRecord({ room, battle, userId, language, code, aut
   const done = () => {
     if (jobs.get(userId) === work) jobs.delete(userId)
     emitBattleUpdateLater(room.code) // new leaderboard
+    endIfEveryoneDone(room.code).catch((err) => console.error(`Could not end battle ${room.code}:`, err))
   }
   work.then(done, done)
   return work

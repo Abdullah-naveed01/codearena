@@ -11,7 +11,7 @@ import {
   lobbyChannel,
   userChannel,
 } from '../sockets/lobby.js'
-import { createBattle, emitBattleUpdate } from '../services/battle/battleEngine.js'
+import { createBattle, emitBattleUpdate, endIfEveryoneDone } from '../services/battle/battleEngine.js'
 
 // Read and check the :code in the URL, then load the room (404 if missing)
 async function loadRoom(rawCode) {
@@ -165,7 +165,10 @@ export async function kickPlayer(req, res) {
   io.to(userChannel(playerId)).emit('lobby:kicked', { code: room.code })
   io.in(userChannel(playerId)).socketsLeave(lobbyChannel(room.code))
   await emitLobbyUpdate(io, room.code)
-  if (room.status === 'live') await emitBattleUpdate(room.code)
+  if (room.status === 'live') {
+    await emitBattleUpdate(room.code)
+    await endIfEveryoneDone(room.code) // the players left may all be finished
+  }
 
   res.json({ message: 'Player removed' })
 }

@@ -5,6 +5,12 @@ import api, { parseApiError } from '../../api/client.js'
 import { VERDICTS } from '../../constants/verdicts.js'
 import { formatDuration, formatRatingChange, ratingChangeColor } from '../../utils/format.js'
 
+const END_REASONS = {
+  time_up: 'time ran out',
+  host_ended: 'ended early by the host',
+  all_finished: 'every player finished',
+}
+
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' }
 
 // Final ranks, tests passed, time taken, best verdict and rating change for everyone
@@ -65,7 +71,7 @@ export default function Results() {
           <h1 className="text-2xl font-bold text-white">{battle.problem.title}</h1>
           <p className="text-sm text-slate-400 mt-1">
             {battle.leaderboard.length} players ·{' '}
-            {battle.endReason === 'host_ended' ? 'ended early by the host' : 'time ran out'} · lasted{' '}
+            {END_REASONS[battle.endReason] ?? 'time ran out'} · lasted{' '}
             {formatDuration(new Date(battle.endsAt) - new Date(battle.startedAt))}
           </p>
         </div>
