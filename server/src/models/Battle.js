@@ -17,7 +17,7 @@ const participantSchema = new mongoose.Schema(
     bestVerdict: { type: String, default: null }, // null = has not submitted yet
     bestAt: { type: Date, default: null },
     bestLanguage: { type: String, default: null },
-    submissions: { type: Number, default: 0 },
+    submissions: { type: Number, default: 0 }, // Submit attempts used (counted when judging starts)
 
     // The code in the player's editor (sent over Socket.io every few seconds).
     // Used to auto-submit when time runs out, and to restore the code on another device.
@@ -47,6 +47,7 @@ const battleSchema = new mongoose.Schema(
       title: String,
     },
     totalTests: { type: Number, required: true },
+    maxAttempts: { type: Number, default: 3 }, // copied from the room settings at the start
     startedAt: { type: Date, required: true },
     endsAt: { type: Date, required: true }, // moved earlier if the host ends the battle early
     endedAt: { type: Date, default: null },

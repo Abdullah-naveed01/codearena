@@ -101,6 +101,7 @@ export default function Results() {
               <th className="px-4 py-3">Tests passed</th>
               <th className="px-4 py-3">Time taken</th>
               <th className="px-4 py-3">Best verdict</th>
+              <th className="px-4 py-3">Attempts</th>
               <th className="px-4 py-3">Rating</th>
             </tr>
           </thead>
@@ -121,6 +122,9 @@ export default function Results() {
                 <td className={`px-4 py-3 ${VERDICTS[p.bestVerdict]?.color ?? 'text-slate-500'}`}>
                   {VERDICTS[p.bestVerdict]?.label ?? 'No submission'}
                 </td>
+                <td className="px-4 py-3 text-slate-300 tabular-nums">
+                  {p.attempts}/{battle.maxAttempts}
+                </td>
                 <td className="px-4 py-3 tabular-nums">
                   <span className="text-slate-300">{p.ratingAfter}</span>{' '}
                   <span className={ratingChangeColor(p.ratingChange)}>({formatRatingChange(p.ratingChange)})</span>
@@ -133,12 +137,12 @@ export default function Results() {
       </div>
 
       <p className="text-xs text-slate-500">
-        Ranking: most tests passed first; ties go to whoever reached that score first. Time taken is from the start of
+        Each player's best submission counts. Ranking: most tests passed first; ties go to whoever reached that score first. Time taken is from the start of
         the battle to the best submission.
       </p>
 
       <Link to="/dashboard" className="inline-block rounded-md bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-medium text-white">
-        Back to dashboard
+        Back to Dashboard
       </Link>
     </div>
   )

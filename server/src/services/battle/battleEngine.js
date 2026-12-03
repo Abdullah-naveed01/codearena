@@ -41,9 +41,15 @@ export function initBattleEngine(socketServer) {
 
 /* ---------- What players see ---------- */
 
-function playerStatus(participant, isJudging) {
+// Has this player finished? (solved it, or used every Submit attempt)
+export function isDone(participant, maxAttempts) {
+  return participant.bestVerdict === 'accepted' || participant.submissions >= maxAttempts
+}
+
+function playerStatus(participant, isJudging, maxAttempts) {
   if (isJudging) return 'judging'
   if (participant.bestVerdict === 'accepted') return 'accepted'
+  if (participant.submissions >= maxAttempts) return 'out_of_attempts'
   if (participant.submissions > 0) return 'submitted'
   return 'coding'
 }
@@ -60,6 +66,7 @@ export function toPublicBattle(battle, onlineIds = new Set()) {
     status: battle.status,
     problem: battle.problem,
     totalTests: battle.totalTests,
+    maxAttempts: battle.maxAttempts,
     startedAt: battle.startedAt,
     endsAt: battle.endsAt,
     endedAt: battle.endedAt,
@@ -76,8 +83,8 @@ export function toPublicBattle(battle, onlineIds = new Set()) {
         bestVerdict: p.bestVerdict,
         // Time from the start of the battle to the best submission (none while 0 tests pass)
         timeTakenMs: p.bestPassed > 0 ? p.bestAt.getTime() - startedAt : null,
-        submissions: p.submissions,
-        status: playerStatus(p, judging.has(id)),
+        attempts: p.submissions, // Submit attempts used
+        status: playerStatus(p, judging.has(id), battle.maxAttempts),
         online: onlineIds.has(id),
         ratingBefore: p.ratingBefore,
         ratingAfter: p.ratingAfter,
@@ -133,6 +140,7 @@ export async function createBattle(room) {
     host: room.host._id,
     problem: { id: problem.id, title: problem.title },
     totalTests: problem.examples.length + problem.hiddenTests.length,
+    maxAttempts: room.settings.maxAttempts ?? 3,
     startedAt: room.startedAt,
     endsAt: room.endsAt,
     participants: room.players.map((p) => ({ user: p._id, name: p.name })),
@@ -181,7 +189,7 @@ export async function finishBattle(code) {
     await emitBattleUpdate(code)
 
     await Promise.allSettled([...(activeJobs.get(code)?.values() ?? [])])
-    await autoSubmitLatestCode(battle)
+    await autoSubmitLatestCode(battle._id)
     await saveResults(battle._id)
 
     await Room.updateOne({ code }, { status: 'ended' })
@@ -193,12 +201,15 @@ export async function finishBattle(code) {
 }
 
 // Judge the code each player had in their editor when time ran out, unless it was already submitted
-async function autoSubmitLatestCode(battle) {
+// Players who solved it or used every attempt are skipped; otherwise this uses one of their attempts.
+async function autoSubmitLatestCode(battleId) {
+  const battle = await Battle.findById(battleId) // fresh: includes the submissions that just finished
   const room = await Room.findById(battle.room)
   const problem = getProblemForRoom(room)
 
   const toSubmit = []
   for (const p of battle.participants) {
+    if (isDone(p, battle.maxAttempts)) continue
     const { language, code } = p.draft ?? {}
     if (!room.settings.languages.includes(language)) continue // no code was ever sent
     if (!code.trim() || code === problem.starterCode[language]) continue // nothing written
@@ -256,12 +267,52 @@ async function saveResults(battleId) {
 /* ---------- Submissions and code drafts ---------- */
 
 /*
-  Judge a submission and save it, then update the leaderboard. Used by the Submit button and by
-  auto-submit. While it runs the player shows as "judging", and finishBattle waits for it.
+  Use one of the player's Submit attempts. A single atomic update: it only succeeds if the player
+  has attempts left and has not solved the problem yet, so even two requests sent at the same
+  moment cannot go over the limit.
 */
-export function judgeAndRecord({ room, battle, userId, language, code, auto = false, submittedAt = new Date() }) {
+async function takeAttempt(battle, userId) {
+  const taken = await Battle.updateOne(
+    {
+      _id: battle._id,
+      participants: {
+        $elemMatch: { user: userId, submissions: { $lt: battle.maxAttempts }, bestVerdict: { $ne: 'accepted' } },
+      },
+    },
+    { $inc: { 'participants.$.submissions': 1 } }
+  )
+  if (taken.modifiedCount === 1) return
+
+  const me = (await findBattle({ _id: battle._id }))?.findParticipant(userId)
+  if (!me) throw new AppError(403, 'You are not in this battle')
+  if (me.bestVerdict === 'accepted') throw new AppError(400, 'You already solved this problem')
+  throw new AppError(400, `No attempts left: you used all ${battle.maxAttempts}`)
+}
+
+// Give the attempt back when the judge itself failed (e.g. Judge0 unreachable): not the player's fault
+async function returnAttempt(battle, userId) {
+  await Battle.updateOne(
+    { _id: battle._id, 'participants.user': userId },
+    { $inc: { 'participants.$.submissions': -1 } }
+  )
+}
+
+/*
+  Judge a submission and save it, then update the leaderboard. Used by the Submit button and by
+  auto-submit. Uses one attempt (throws if none are left). While it runs the player shows as
+  "judging", and finishBattle waits for it. battle: needs _id and maxAttempts.
+*/
+export async function judgeAndRecord({ room, battle, userId, language, code, auto = false, submittedAt = new Date() }) {
+  await takeAttempt(battle, userId)
+
   const work = (async () => {
-    const result = await judgeSubmission(getProblemForRoom(room), language, code)
+    let result
+    try {
+      result = await judgeSubmission(getProblemForRoom(room), language, code)
+    } catch (err) {
+      await returnAttempt(battle, userId)
+      throw err
+    }
     await recordSubmission({ battle, userId, language, code, result, auto, submittedAt })
     return result
   })()
@@ -291,11 +342,6 @@ async function recordSubmission({ battle, userId, language, code, result, auto, 
     auto,
     submittedAt,
   })
-
-  await Battle.updateOne(
-    { _id: battle._id, 'participants.user': userId },
-    { $inc: { 'participants.$.submissions': 1 } }
-  )
 
   // It becomes the player's best if it is their first, or passes more tests than their best so far
   await Battle.updateOne(

@@ -81,6 +81,13 @@ export function validateRoomSettings(input = {}) {
     settings.maxPlayers = maxPlayers
   }
 
+  const maxAttempts = Number(input.maxAttempts ?? 3)
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10) {
+    errors.maxAttempts = 'Max attempts must be a whole number from 1 to 10'
+  } else {
+    settings.maxAttempts = maxAttempts
+  }
+
   const languages = input.languages ?? LANGUAGES
   if (
     !Array.isArray(languages) ||

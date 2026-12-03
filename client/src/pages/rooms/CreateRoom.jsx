@@ -15,6 +15,10 @@ function validate(form) {
   if (!Number.isInteger(max) || max < 2 || max > 50) {
     errors.maxPlayers = 'Enter a whole number from 2 to 50'
   }
+  const attempts = Number(form.maxAttempts)
+  if (!Number.isInteger(attempts) || attempts < 1 || attempts > 10) {
+    errors.maxAttempts = 'Enter a whole number from 1 to 10'
+  }
   if (form.languages.length === 0) errors.languages = 'Pick at least one language'
   return errors
 }
@@ -26,6 +30,7 @@ export default function CreateRoom() {
     difficulty: 'medium',
     timeLimit: '30',
     maxPlayers: '10',
+    maxAttempts: '3',
     languages: LANGUAGES.map((l) => l.value),
   })
   const [errors, setErrors] = useState({})
@@ -60,6 +65,7 @@ export default function CreateRoom() {
           difficulty: form.difficulty,
           timeLimit: Number(form.timeLimit),
           maxPlayers: Number(form.maxPlayers),
+          maxAttempts: Number(form.maxAttempts),
           languages: form.languages,
         },
       })
@@ -122,7 +128,7 @@ export default function CreateRoom() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <FormField
             label="Time limit (minutes)"
             name="timeLimit"
@@ -143,7 +149,20 @@ export default function CreateRoom() {
             onChange={handleChange}
             error={errors.maxPlayers}
           />
+          <FormField
+            label="Max attempts"
+            name="maxAttempts"
+            type="number"
+            min={1}
+            max={10}
+            value={form.maxAttempts}
+            onChange={handleChange}
+            error={errors.maxAttempts}
+          />
         </div>
+        <p className="-mt-3 text-xs text-slate-500">
+          Max attempts: how many times each player can press Submit. Run is unlimited.
+        </p>
 
         <div>
           <span className="block text-sm font-medium text-slate-300 mb-1">Allowed languages</span>

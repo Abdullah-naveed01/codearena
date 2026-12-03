@@ -10,6 +10,7 @@ const settingsSchema = new mongoose.Schema(
     difficulty: { type: String, enum: DIFFICULTIES, default: 'medium' },
     timeLimit: { type: Number, min: 5, max: 120, default: 30 }, // minutes
     maxPlayers: { type: Number, min: 2, max: 50, default: 10 },
+    maxAttempts: { type: Number, min: 1, max: 10, default: 3 }, // Submit attempts per player (Run is free)
     languages: {
       type: [{ type: String, enum: LANGUAGES }],
       default: () => [...LANGUAGES],

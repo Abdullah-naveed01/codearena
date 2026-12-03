@@ -226,6 +226,10 @@ export default function Lobby() {
               <dt className="text-slate-400">Max players</dt>
               <dd className="text-white">{settings.maxPlayers}</dd>
             </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-400">Submit attempts</dt>
+              <dd className="text-white">{settings.maxAttempts ?? 3}</dd>
+            </div>
             <div className="flex justify-between gap-4">
               <dt className="text-slate-400">Languages</dt>
               <dd className="text-white text-right">

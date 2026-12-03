@@ -79,7 +79,7 @@ export default function HostView() {
           <p className="text-xs uppercase tracking-wide text-slate-500">Host view · Room {battle.code}</p>
           <h1 className="text-2xl font-bold text-white">{battle.problem.title}</h1>
           <p className="text-sm text-slate-400 mt-1">
-            {players.length} players · {count('accepted')} accepted · {count('submitted')} submitted ·{' '}
+            {players.length} players · {count('accepted')} accepted · {count('submitted')} submitted · {count('out_of_attempts')} out of attempts ·{' '}
             {count('coding')} still coding
           </p>
         </div>
@@ -105,7 +105,7 @@ export default function HostView() {
               <th className="px-4 py-3">Tests passed</th>
               <th className="px-4 py-3">Best verdict</th>
               <th className="px-4 py-3">Time</th>
-              <th className="px-4 py-3">Submits</th>
+              <th className="px-4 py-3">Attempts</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
@@ -134,7 +134,9 @@ export default function HostView() {
                   {VERDICTS[p.bestVerdict]?.label ?? '—'}
                 </td>
                 <td className="px-4 py-3 text-slate-300 tabular-nums">{formatDuration(p.timeTakenMs)}</td>
-                <td className="px-4 py-3 text-slate-300">{p.submissions}</td>
+                <td className="px-4 py-3 text-slate-300 tabular-nums">
+                  {p.attempts}/{battle.maxAttempts}
+                </td>
                 <td className="px-4 py-3 text-right">
                   <button
                     onClick={() => kick(p)}

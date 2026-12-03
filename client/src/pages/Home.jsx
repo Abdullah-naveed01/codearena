@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import api from '../api/client.js'
+import useAuth from '../hooks/useAuth.js'
 
 export default function Home() {
+  const { user } = useAuth()
   const [status, setStatus] = useState('checking') // 'checking' | 'connected' | 'error'
 
   useEffect(() => {
@@ -29,6 +32,14 @@ export default function Home() {
       <span className={`px-4 py-2 rounded-full text-sm font-medium ${styles[status]}`}>
         {labels[status]}
       </span>
+      {user && (
+        <Link
+          to="/dashboard"
+          className="rounded-md bg-indigo-600 hover:bg-indigo-500 px-6 py-3 font-medium text-white"
+        >
+          Go to Dashboard
+        </Link>
+      )}
     </main>
   )
 }

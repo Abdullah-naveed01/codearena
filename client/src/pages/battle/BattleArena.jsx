@@ -164,12 +164,23 @@ export default function BattleArena() {
   }
 
   const timeUp = expired || battle.status !== 'live'
-  const actionsDisabled = timeUp || judging !== null
+
+  // Our own row in the live leaderboard: attempts used and best result (the server keeps count)
+  const me = battle.leaderboard.find((p) => p.userId === user.id)
+  const attemptsLeft = Math.max(0, battle.maxAttempts - (me?.attempts ?? 0))
+  const lastSubmitAccepted = result?.type === 'submit' && result.data.verdict === 'accepted'
+  const solved = me?.bestVerdict === 'accepted' || lastSubmitAccepted
+  // Out of attempts once the last submission has been judged
+  const outOfAttempts = !solved && attemptsLeft === 0 && judging === null && me?.status !== 'judging'
+  const finished = solved || outOfAttempts // the editor locks: nothing left to do but watch
+
+  const locked = timeUp || finished
+  const actionsDisabled = locked || judging !== null
 
   let banner = notice
   if (battle.status === 'finishing') {
     banner = "Time's up! Judging the final submissions... the results will open in a moment."
-  } else if (timeUp) {
+  } else if (timeUp && !finished) {
     banner = `${battle.endReason === 'host_ended' ? 'The host ended the battle.' : "Time's up!"} Your latest code will be submitted automatically.`
   }
 
@@ -213,8 +224,17 @@ export default function BattleArena() {
           >
             {judging === 'run' ? 'Running...' : 'Run'}
           </button>
+          <span
+            className={`text-sm tabular-nums ${attemptsLeft === 0 ? 'text-red-400' : attemptsLeft === 1 ? 'text-yellow-400' : 'text-slate-400'}`}
+            title="Submit attempts left. Run does not use an attempt."
+          >
+            Attempts left: {attemptsLeft}/{battle.maxAttempts}
+          </span>
           <button
-            onClick={() => judge('submit')}
+            onClick={() => {
+              const last = attemptsLeft === 1 ? 'This is your last attempt. Submit anyway?' : null
+              if (!last || window.confirm(last)) judge('submit')
+            }}
             disabled={actionsDisabled}
             title="Run your code on all tests, including hidden ones"
             className="rounded-md bg-green-600 hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-1.5 text-sm font-medium text-white"
@@ -230,8 +250,12 @@ export default function BattleArena() {
 
       {/* Problem | editor with the result panel under it | leaderboard (stacked on small screens) */}
       <div className="flex flex-col lg:flex-row flex-1 min-h-0">
-        <div className="h-2/5 lg:h-auto lg:w-1/3 border-b lg:border-b-0 lg:border-r border-slate-700 bg-slate-800/50">
-          <ProblemPanel problem={problem} />
+        <div className={`h-2/5 lg:h-auto ${finished ? 'lg:w-2/5' : 'lg:w-1/3'} border-b lg:border-b-0 lg:border-r border-slate-700 bg-slate-800/50`}>
+          {finished ? (
+            <FinishedPanel solved={solved} me={me} battle={battle} meId={user.id} />
+          ) : (
+            <ProblemPanel problem={problem} />
+          )}
         </div>
         <div className="flex flex-col flex-1 min-h-0 min-w-0">
           <div className="flex-1 min-h-0">
@@ -241,7 +265,7 @@ export default function BattleArena() {
               language={language}
               value={code}
               onChange={changeCode}
-              options={{ ...EDITOR_OPTIONS, readOnly: timeUp }}
+              options={{ ...EDITOR_OPTIONS, readOnly: locked }}
               loading={<p className="text-slate-400">Loading editor...</p>}
             />
           </div>
@@ -249,9 +273,48 @@ export default function BattleArena() {
             <ResultPanel judging={judging} result={result} />
           </div>
         </div>
-        <div className="h-48 lg:h-auto lg:w-64 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-700 bg-slate-800/50">
-          <Leaderboard leaderboard={battle.leaderboard} meId={user.id} />
-        </div>
+        {!finished && (
+          <div className="h-48 lg:h-auto lg:w-64 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-700 bg-slate-800/50">
+            <Leaderboard leaderboard={battle.leaderboard} meId={user.id} maxAttempts={battle.maxAttempts} />
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Shown instead of the problem once the player is done: solved, or out of attempts
+function FinishedPanel({ solved, me, battle, meId }) {
+  return (
+    <div className="h-full flex flex-col">
+      <div
+        className={`m-4 rounded-lg border px-5 py-4 ${
+          solved ? 'bg-green-500/10 border-green-500/40' : 'bg-orange-500/10 border-orange-500/40'
+        }`}
+      >
+        {solved ? (
+          <>
+            <p className="text-xl font-bold text-green-300">Solved! Waiting for other players...</p>
+            <p className="text-sm text-slate-400 mt-1">
+              You passed all {me?.total} tests. The results open when the battle ends.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-xl font-bold text-orange-300">No attempts left</p>
+            <p className="text-slate-300 mt-1">
+              Your best result:{' '}
+              <span className="font-semibold text-white">
+                {me?.passed}/{me?.total}
+              </span>{' '}
+              tests passed
+            </p>
+            <p className="text-sm text-slate-400 mt-1">The results open when the battle ends.</p>
+          </>
+        )}
+      </div>
+      <div className="flex-1 min-h-0 border-t border-slate-700">
+        <Leaderboard leaderboard={battle.leaderboard} meId={meId} maxAttempts={battle.maxAttempts} large />
       </div>
     </div>
   )

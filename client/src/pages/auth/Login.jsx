@@ -9,7 +9,9 @@ export default function Login() {
   const { user, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = location.state?.from || '/dashboard'
+  // Back to the page that asked for login (e.g. a room link), otherwise the dashboard
+  const from = location.state?.from
+  const redirectTo = from && from !== '/' ? from : '/dashboard'
 
   const [form, setForm] = useState({ email: '', password: '' })
   const [errors, setErrors] = useState({})

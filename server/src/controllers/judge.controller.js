@@ -4,7 +4,7 @@ import AppError from '../utils/AppError.js'
 import { normalizeRoomCode } from '../utils/roomCode.js'
 import { getProblemForRoom, toPublicProblem } from '../problems/index.js'
 import { runExamples } from '../services/judge/judge.js'
-import { GRACE_PERIOD_MS, judgeAndRecord } from '../services/battle/battleEngine.js'
+import { GRACE_PERIOD_MS, isDone, judgeAndRecord } from '../services/battle/battleEngine.js'
 
 const MAX_CODE_LENGTH = 64 * 1024 // characters
 
@@ -69,23 +69,34 @@ async function oneAtATime(userId, job) {
   }
 }
 
+// The running battle of this room (with attempts info, without players' code)
+async function findLiveBattle(room) {
+  const battle = await Battle.findOne({ room: room._id, status: 'live' }).select('-participants.draft')
+  if (!battle) throw new AppError(400, "Time's up: the battle is over")
+  return battle
+}
+
 // POST /api/rooms/:code/run  { language, code }
-// Runs the code on the visible examples and returns the output of each.
+// Runs the code on the visible examples and returns the output of each. Run is free (it does not
+// use an attempt), but once a player has solved the problem or used every attempt they are done.
 export async function runCode(req, res) {
   const { room, language, code } = await readSubmission(req)
+  const battle = await findLiveBattle(room)
+  const me = battle.findParticipant(req.user._id)
+  if (me && isDone(me, battle.maxAttempts)) {
+    throw new AppError(400, me.bestVerdict === 'accepted' ? 'You already solved this problem' : 'No attempts left')
+  }
   const result = await oneAtATime(req.user._id, () => runExamples(getProblemForRoom(room), language, code))
   res.json({ result })
 }
 
 // POST /api/rooms/:code/submit  { language, code }
-// Runs the code on every test (examples + hidden), returns a verdict, saves the submission
+// Uses one of the player's attempts (refused when none are left or the problem is already solved),
+// runs the code on every test (examples + hidden), returns a verdict, saves the submission
 // and updates the live leaderboard.
 export async function submitCode(req, res) {
   const { room, language, code } = await readSubmission(req)
-  const battle = await Battle.findOne({ room: room._id, status: 'live' }).select('_id')
-  if (!battle) {
-    throw new AppError(400, "Time's up: the battle is over")
-  }
+  const battle = await findLiveBattle(room)
   const userId = req.user._id.toString()
   const result = await oneAtATime(userId, () => judgeAndRecord({ room, battle, userId, language, code }))
   res.json({ result })
