@@ -30,6 +30,9 @@ export default function Navbar() {
                 <NavLink to="/dashboard" className={linkClass}>
                   Dashboard
                 </NavLink>
+                <NavLink to="/practice" className={linkClass}>
+                  Practice
+                </NavLink>
                 <NavLink to="/leaderboard" className={linkClass}>
                   Leaderboard
                 </NavLink>

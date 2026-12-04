@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Editor from '@monaco-editor/react'
 import '../../editor/monacoSetup.js'
+import { EDITOR_OPTIONS } from '../../editor/editorOptions.js'
 import useAuth from '../../hooks/useAuth.js'
 import useBattle from '../../hooks/useBattle.js'
 import api, { parseApiError } from '../../api/client.js'
@@ -12,15 +13,6 @@ import CountdownTimer from '../../components/battle/CountdownTimer.jsx'
 import Leaderboard from '../../components/battle/Leaderboard.jsx'
 import ProblemPanel from '../../components/battle/ProblemPanel.jsx'
 import ResultPanel from '../../components/battle/ResultPanel.jsx'
-
-const EDITOR_OPTIONS = {
-  fontSize: 14,
-  minimap: { enabled: false },
-  scrollBeyondLastLine: false,
-  automaticLayout: true, // resize with the window
-  tabSize: 4,
-  padding: { top: 12 },
-}
 
 // The code in the editor is sent to the server this long after the player stops typing.
 // The server auto-submits it when time runs out, and gives it back if the player switches device.

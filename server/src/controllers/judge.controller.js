@@ -5,11 +5,7 @@ import { normalizeRoomCode } from '../utils/roomCode.js'
 import { getProblemForRoom, toPublicProblem } from '../problems/index.js'
 import { runExamples } from '../services/judge/judge.js'
 import { GRACE_PERIOD_MS, isDone, judgeAndRecord } from '../services/battle/battleEngine.js'
-
-const MAX_CODE_LENGTH = 64 * 1024 // characters
-
-// Users with a run or submission in progress: one at a time per user
-const busyUsers = new Set()
+import { oneAtATime, readCode } from '../utils/codeRequest.js'
 
 async function findRoom(rawCode) {
   const room = await Room.findOne({ code: normalizeRoomCode(rawCode) })
@@ -42,31 +38,8 @@ async function readSubmission(req) {
     throw new AppError(400, "Time's up: the battle is over")
   }
 
-  const { language, code } = req.body ?? {}
-  if (!room.settings.languages.includes(language)) {
-    throw new AppError(400, 'This language is not allowed in this room')
-  }
-  if (typeof code !== 'string' || !code.trim()) {
-    throw new AppError(400, 'Write some code first')
-  }
-  if (code.length > MAX_CODE_LENGTH) {
-    throw new AppError(400, 'Your code is too long (max 64 KB)')
-  }
+  const { language, code } = readCode(req.body, room.settings.languages)
   return { room, language, code }
-}
-
-// Run a judge job, allowing only one at a time per user
-async function oneAtATime(userId, job) {
-  const key = userId.toString()
-  if (busyUsers.has(key)) {
-    throw new AppError(429, 'Your previous run is still in progress')
-  }
-  busyUsers.add(key)
-  try {
-    return await job()
-  } finally {
-    busyUsers.delete(key)
-  }
 }
 
 // The running battle of this room (with attempts info, without players' code)

@@ -4,6 +4,7 @@ import Battle from '../models/Battle.js'
 import Submission from '../models/Submission.js'
 import AppError from '../utils/AppError.js'
 import { computeProfile, toHistoryEntry } from '../services/profile/profileStats.js'
+import { practiceProgress } from '../services/practice/practiceProgress.js'
 
 const HISTORY_PAGE_SIZE = 10
 const MAX_AVATAR_BYTES = 100 * 1024 // the browser sends a 128x128 picture, usually 5-15 KB
@@ -31,9 +32,10 @@ export async function getProfile(req, res) {
   const user = await loadUser(req.params.id)
   const isMe = user._id.equals(req.user._id)
 
-  const [battles, submissions] = await Promise.all([
+  const [battles, submissions, practice] = await Promise.all([
     endedBattlesOf(user._id),
-    Submission.find({ user: user._id }).select('battle language verdict submittedAt').lean(),
+    Submission.find({ user: user._id }).select('battle language verdict submittedAt').lean(), // battles only
+    practiceProgress(user._id), // M10: problems solved in practice, by difficulty
   ])
   const { stats, badges, ratingHistory } = computeProfile({
     battles,
@@ -48,6 +50,7 @@ export async function getProfile(req, res) {
     stats,
     badges,
     ratingHistory,
+    practice,
   })
 }
 

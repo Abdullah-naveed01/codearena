@@ -7,6 +7,7 @@ import StatsCards from '../../components/profile/StatsCards.jsx'
 import RatingChart from '../../components/profile/RatingChart.jsx'
 import BattleHistory from '../../components/profile/BattleHistory.jsx'
 import Badges from '../../components/profile/Badges.jsx'
+import PracticeProgress from '../../components/profile/PracticeProgress.jsx'
 import EditProfileModal from '../../components/profile/EditProfileModal.jsx'
 
 const ROLE_LABELS = { admin: 'Admin', host: 'Host', player: 'Player' }
@@ -43,7 +44,7 @@ export default function Profile() {
   }
   if (!current) return <p className="mt-20 text-center text-slate-400">Loading profile...</p>
 
-  const { user, isMe, stats, badges, ratingHistory } = current.data
+  const { user, isMe, stats, badges, ratingHistory, practice } = current.data
 
   const onSaved = (updated) => {
     setResult((r) => ({ ...r, data: { ...r.data, user: updated } }))
@@ -81,6 +82,7 @@ export default function Profile() {
       <StatsCards stats={stats} />
       <RatingChart points={ratingHistory} />
       <BattleHistory key={userId} userId={userId} />
+      <PracticeProgress practice={practice} isMe={isMe} />
       <Badges badges={badges} />
 
       {editing && <EditProfileModal user={user} onClose={() => setEditing(false)} onSaved={onSaved} />}
