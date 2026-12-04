@@ -46,6 +46,7 @@ export function toPublicProblem(problem) {
     id: problem.id,
     title: problem.title,
     difficulty: problem.difficulty,
+    topic: problem.topic ?? null,
     description: problem.description,
     inputFormat: problem.inputFormat,
     outputFormat: problem.outputFormat,

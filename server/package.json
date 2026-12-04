@@ -9,7 +9,8 @@
     "make-admin": "node src/scripts/makeAdmin.js",
     "judge:test": "node src/scripts/testJudge.js",
     "problem:generate": "node src/scripts/generateProblem.js",
-    "ratings:recalculate": "node src/scripts/recalculateRatings.js"
+    "ratings:recalculate": "node src/scripts/recalculateRatings.js",
+    "problems:seed": "node src/scripts/seedProblems.js"
   },
   "license": "ISC",
   "type": "module",

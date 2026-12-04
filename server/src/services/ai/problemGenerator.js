@@ -113,7 +113,7 @@ export function buildPrompt({ topic, difficulty, avoidTitles, rejected }) {
 }
 
 // A problem that failed validation. The message is shown to the AI on the next try.
-class ProblemRejected extends Error {}
+export class ProblemRejected extends Error {}
 
 const isText = (value) => typeof value === 'string' && value.trim().length > 0
 // Inputs as Judge0 will get them: Unix line endings, no trailing spaces or blank lines
@@ -122,8 +122,10 @@ const cleanInput = (value) => normalizeOutput(value).replace(/^\n+/, '')
 /*
   Step 2: check the AI's JSON and return a cleaned-up draft.
   Throws ProblemRejected with a short reason when something is missing or wrong.
+  maxInputLength: the AI's tests are kept small; the hand-written seed problems (npm run problems:seed)
+  pass a bigger limit for their large tests, which make slow O(n^2) solutions run out of time.
 */
-export function checkGeneratedProblem(raw) {
+export function checkGeneratedProblem(raw, { maxInputLength = MAX_INPUT_LENGTH } = {}) {
   if (!raw || typeof raw !== 'object') throw new ProblemRejected('the answer is not a JSON object')
 
   for (const field of ['title', 'inputFormat', 'outputFormat', 'referenceSolution']) {
@@ -153,7 +155,7 @@ export function checkGeneratedProblem(raw) {
   for (const input of raw.testInputs) {
     if (!isText(input)) continue
     const cleaned = cleanInput(input)
-    if (cleaned.length > MAX_INPUT_LENGTH) throw new ProblemRejected('a test input is longer than 5000 characters')
+    if (cleaned.length > maxInputLength) throw new ProblemRejected(`a test input is longer than ${maxInputLength} characters`)
     if (seen.has(cleaned)) continue
     seen.add(cleaned)
     testInputs.push(cleaned)

@@ -49,6 +49,11 @@ const RUNTIME_ERROR_MESSAGES = {
 }
 
 const MAX_BATCH_SIZE = 20 // Judge0 accepts at most 20 submissions per batch request
+// Problems with large tests (n = 10^5) have megabytes of input. One huge request can take longer
+// than the request timeout to upload, so a batch also stops at about this much stdin (base64).
+const MAX_BATCH_BYTES = 1_000_000
+const REQUEST_TIMEOUT_MS = 20_000
+const EXTRA_TIMEOUT_MS_PER_MB = 15_000 // more time to upload a big request
 const FIRST_POLL_DELAY_MS = 1500
 const POLL_INTERVAL_MS = 1000
 const MAX_WAIT_MS = 60_000
@@ -82,13 +87,15 @@ function headers() {
 // One call to the Judge0 API, with clear errors for the usual problems
 async function judge0Request(method, path, body) {
   const baseUrl = env.JUDGE0_URL.replace(/\/+$/, '')
+  const json = body && JSON.stringify(body)
+  const timeout = REQUEST_TIMEOUT_MS + Math.round(((json?.length ?? 0) / 1_000_000) * EXTRA_TIMEOUT_MS_PER_MB)
   let res
   try {
     res = await fetch(baseUrl + path, {
       method,
       headers: headers(),
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(20_000),
+      body: json,
+      signal: AbortSignal.timeout(timeout),
     })
   } catch (err) {
     if (err instanceof AppError) throw err
@@ -173,11 +180,23 @@ export async function runTests(language, code, inputs, limits) {
   const languageId = LANGUAGE_IDS[language]
   if (!languageId) throw new AppError(400, `Unsupported language: ${language}`)
 
-  // Split into batches of 20 (one problem currently has 12 tests, so usually one batch)
-  const results = []
-  for (let i = 0; i < inputs.length; i += MAX_BATCH_SIZE) {
-    results.push(...(await runBatch(languageId, code, inputs.slice(i, i + MAX_BATCH_SIZE), limits)))
+  // Split into batches of at most 20 tests and about 1 MB of input (usually just one batch),
+  // run them at the same time, and put the results back in test order
+  const batches = []
+  let current = []
+  let currentBytes = 0
+  for (const input of inputs) {
+    const bytes = Math.ceil(Buffer.byteLength(input, 'utf8') / 3) * 4 // size once base64-encoded
+    if (current.length === MAX_BATCH_SIZE || (current.length > 0 && currentBytes + bytes > MAX_BATCH_BYTES)) {
+      batches.push(current)
+      current = []
+      currentBytes = 0
+    }
+    current.push(input)
+    currentBytes += bytes
   }
+  if (current.length) batches.push(current)
+  const results = (await Promise.all(batches.map((batch) => runBatch(languageId, code, batch, limits)))).flat()
 
   // A compile error is the same for every test, so report it once
   const compileFailure = results.find((r) => r.status.id === STATUS.COMPILE_ERROR)

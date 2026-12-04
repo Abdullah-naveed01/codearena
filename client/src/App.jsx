@@ -12,13 +12,14 @@ import HostView from './pages/battle/HostView.jsx'
 import Results from './pages/battle/Results.jsx'
 import GlobalLeaderboard from './pages/GlobalLeaderboard.jsx'
 import PracticeList from './pages/practice/PracticeList.jsx'
+import { loadPracticeArena } from './pages/practice/loadPracticeArena.js'
 
 // Loaded only when a battle opens: the Monaco editor is large, so other pages stay fast
 const BattleArena = lazy(() => import('./pages/battle/BattleArena.jsx'))
 // Loaded only when a profile opens: the chart library (Recharts) is large too
 const Profile = lazy(() => import('./pages/profile/Profile.jsx'))
 // The practice arena uses the Monaco editor too
-const PracticeArena = lazy(() => import('./pages/practice/PracticeArena.jsx'))
+const PracticeArena = lazy(loadPracticeArena)
 
 export default function App() {
   return (

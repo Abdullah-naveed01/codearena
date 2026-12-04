@@ -1,19 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import api, { parseApiError } from '../../api/client.js'
 import { DIFFICULTIES, DIFFICULTY_STYLES } from '../../constants/rooms.js'
+import { loadPracticeArena } from './loadPracticeArena.js'
 
 const selectClass =
   'rounded-md border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500'
 
 // /practice: the problem bank. Filters and search run in the browser on the list from the server.
 export default function PracticeList() {
+  const navigate = useNavigate()
   const [problems, setProblems] = useState(null)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [difficulty, setDifficulty] = useState('')
   const [topic, setTopic] = useState('')
   const [status, setStatus] = useState('') // '' | 'solved' | 'unsolved'
+
+  // Start loading the arena (and its editor) now, so clicking a problem opens it straight away
+  useEffect(() => {
+    loadPracticeArena()
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -116,7 +123,12 @@ export default function PracticeList() {
             </thead>
             <tbody className="divide-y divide-slate-700/60">
               {shown.map((p) => (
-                <tr key={p.id} className="hover:bg-slate-700/40">
+                // The whole row opens the problem; the title is also a real link (keyboard, new tab)
+                <tr
+                  key={p.id}
+                  onClick={() => navigate(`/practice/${p.id}`)}
+                  className="cursor-pointer hover:bg-slate-700/50"
+                >
                   <td className="px-6 py-3 text-center">
                     {p.solved && (
                       <span title="Solved" className="font-bold text-green-400">
@@ -125,7 +137,11 @@ export default function PracticeList() {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <Link to={`/practice/${p.id}`} className="font-medium text-white hover:text-indigo-300 hover:underline">
+                    <Link
+                      to={`/practice/${p.id}`}
+                      onClick={(e) => e.stopPropagation()} // the row would open it a second time
+                      className="font-medium text-white hover:text-indigo-300 hover:underline"
+                    >
                       {p.title}
                     </Link>
                   </td>

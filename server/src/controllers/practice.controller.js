@@ -37,37 +37,65 @@ async function solvedProblemIds(userId) {
   return new Set(ids.map((id) => id.toString()))
 }
 
-// The problem for :id, if it may be practised (404 otherwise, so a blocked problem looks like a missing one)
+// The problem for :id, if it may be practised.
+// 404: no such problem. 409: it is in use in a battle right now (the arena shows a message for each).
 async function loadPracticeProblem(rawId) {
-  if (!mongoose.isValidObjectId(rawId)) throw new AppError(404, 'Problem not found')
-  if ((await blockedProblemIds()).has(rawId)) {
-    throw new AppError(404, 'This problem is being used in a battle right now. Try again after the battle.')
+  if (!mongoose.isValidObjectId(rawId) || !(await Problem.exists({ _id: rawId }))) {
+    throw new AppError(404, 'Problem not found')
   }
-  if (!(await Problem.exists({ _id: rawId }))) throw new AppError(404, 'Problem not found')
+  if ((await blockedProblemIds()).has(rawId)) {
+    throw new AppError(409, 'This problem is in use in a battle right now. Try again after the battle.')
+  }
   return getProblemById(rawId) // includes hidden tests: server only
 }
 
-// GET /api/practice/problems
-// Every problem that can be practised, newest first, with "solved" for this user.
-// Filtering and search happen in the browser (the list is small).
-export async function listProblems(req, res) {
+// Every problem that can be practised, newest first, with "solved" for this user (no secret fields)
+async function practiceList(userId) {
   const [problems, blocked, solved] = await Promise.all([
     Problem.find().select('title difficulty topic source createdAt').sort({ createdAt: -1 }).lean(),
     blockedProblemIds(),
-    solvedProblemIds(req.user._id),
+    solvedProblemIds(userId),
   ])
-  res.json({
-    problems: problems
-      .filter((p) => !blocked.has(p._id.toString()))
-      .map((p) => ({
-        id: p._id.toString(),
-        title: p.title,
-        difficulty: p.difficulty,
-        topic: p.topic,
-        source: p.source, // 'ai' or 'builtin'
-        solved: solved.has(p._id.toString()),
-      })),
-  })
+  return problems
+    .filter((p) => !blocked.has(p._id.toString()))
+    .map((p) => ({
+      id: p._id.toString(),
+      title: p.title,
+      difficulty: p.difficulty,
+      topic: p.topic,
+      source: p.source, // 'ai' or 'builtin'
+      solved: solved.has(p._id.toString()),
+    }))
+}
+
+// GET /api/practice/problems
+// Filtering and search happen in the browser (the list is small).
+export async function listProblems(req, res) {
+  res.json({ problems: await practiceList(req.user._id) })
+}
+
+// GET /api/practice/problems/:id/next
+// The next problem to practise after this one: an unsolved problem of the same difficulty first,
+// otherwise any unsolved problem. { next: { id, title, difficulty } | null } (null: all solved)
+export async function nextUnsolved(req, res) {
+  const list = await practiceList(req.user._id)
+  const current = list.find((p) => p.id === req.params.id)
+  const unsolved = list.filter((p) => !p.solved && p.id !== req.params.id)
+  const next = unsolved.find((p) => p.difficulty === current?.difficulty) ?? unsolved[0] ?? null
+  res.json({ next: next && { id: next.id, title: next.title, difficulty: next.difficulty } })
+}
+
+// A practice submission as sent to its owner (including their code, to load it back into the editor)
+function toPublicSubmission(s) {
+  return {
+    id: s._id.toString(),
+    language: s.language,
+    code: s.code,
+    verdict: s.verdict,
+    passed: s.passed,
+    total: s.total,
+    submittedAt: s.submittedAt,
+  }
 }
 
 // GET /api/practice/problems/:id
@@ -75,7 +103,7 @@ export async function listProblems(req, res) {
 export async function getPracticeProblem(req, res) {
   const problem = await loadPracticeProblem(req.params.id)
   const submissions = await PracticeSubmission.find({ user: req.user._id, problem: problem.id })
-    .select('language verdict passed total submittedAt')
+    .select('language code verdict passed total submittedAt')
     .sort({ submittedAt: -1 })
     .limit(RECENT_SUBMISSIONS)
     .lean()
@@ -83,14 +111,7 @@ export async function getPracticeProblem(req, res) {
   res.json({
     problem: toPublicProblem(problem),
     solved: await PracticeSubmission.exists({ user: req.user._id, problem: problem.id, verdict: 'accepted' }).then(Boolean),
-    submissions: submissions.map((s) => ({
-      id: s._id.toString(),
-      language: s.language,
-      verdict: s.verdict,
-      passed: s.passed,
-      total: s.total,
-      submittedAt: s.submittedAt,
-    })),
+    submissions: submissions.map(toPublicSubmission),
   })
 }
 
@@ -122,13 +143,6 @@ export async function submitPractice(req, res) {
   })
   res.json({
     result,
-    submission: {
-      id: saved._id.toString(),
-      language,
-      verdict: saved.verdict,
-      passed: saved.passed,
-      total: saved.total,
-      submittedAt: saved.submittedAt,
-    },
+    submission: toPublicSubmission(saved),
   })
 }

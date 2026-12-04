@@ -1,15 +1,18 @@
 import { DIFFICULTY_STYLES } from '../../constants/rooms.js'
 
-// Left side of the arena: problem statement, input/output format and examples
-export default function ProblemPanel({ problem }) {
+// Left side of the arena: problem statement, input/output format and examples.
+// showHeader: false when the page already shows the title and difficulty (practice arena).
+export default function ProblemPanel({ problem, showHeader = true }) {
   return (
     <div className="h-full overflow-y-auto p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-white">{problem.title}</h1>
-        <span className={`text-sm font-medium capitalize ${DIFFICULTY_STYLES[problem.difficulty]}`}>
-          {problem.difficulty}
-        </span>
-      </div>
+      {showHeader && (
+        <div>
+          <h1 className="text-2xl font-bold text-white">{problem.title}</h1>
+          <span className={`text-sm font-medium capitalize ${DIFFICULTY_STYLES[problem.difficulty]}`}>
+            {problem.difficulty}
+          </span>
+        </div>
+      )}
 
       <div className="space-y-3 text-slate-300 leading-relaxed">
         {problem.description.map((paragraph, i) => (
