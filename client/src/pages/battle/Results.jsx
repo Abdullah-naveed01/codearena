@@ -118,7 +118,9 @@ export default function Results() {
                   {MEDALS[p.rank] ?? ''} #{p.rank}
                 </td>
                 <td className="px-4 py-3 text-white">
-                  {p.name}
+                  <Link to={`/profile/${p.userId}`} className="hover:text-indigo-300 hover:underline">
+                    {p.name}
+                  </Link>
                   {p.userId === user.id && <span className="text-slate-400"> (you)</span>}
                 </td>
                 <td className="px-4 py-3 text-white tabular-nums">

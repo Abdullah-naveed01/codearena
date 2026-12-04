@@ -1,5 +1,6 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
+import Avatar from './Avatar.jsx'
 
 const linkClass = ({ isActive }) =>
   `px-3 py-2 rounded-md text-sm font-medium ${
@@ -28,6 +29,13 @@ export default function Navbar() {
               <>
                 <NavLink to="/dashboard" className={linkClass}>
                   Dashboard
+                </NavLink>
+                <NavLink to="/leaderboard" className={linkClass}>
+                  Leaderboard
+                </NavLink>
+                <NavLink to={`/profile/${user.id}`} className={(state) => `${linkClass(state)} flex items-center gap-2`}>
+                  <Avatar user={user} size="sm" />
+                  Profile
                 </NavLink>
                 <button
                   onClick={handleLogout}

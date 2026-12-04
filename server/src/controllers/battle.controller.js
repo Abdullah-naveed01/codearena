@@ -11,18 +11,21 @@ async function findRoom(rawCode) {
   return room
 }
 
-// GET /api/rooms/:code/battle  (the host and the room's players)
+// GET /api/rooms/:code/battle  (the host and the room's players; anyone once the battle has ended)
 // The battle state and leaderboard. A player also gets their own latest code back, so they can
 // continue on another device. Results are shown from this too, once status is "ended".
+// Finished results (names, scores, ratings, no code) are open to every logged-in user, so battles
+// can be opened from anyone's profile (M2).
 export async function getBattle(req, res) {
   const room = await findRoom(req.params.code)
   const userId = req.user._id
-  if (!room.isHost(userId) && !room.hasPlayer(userId)) {
-    throw new AppError(403, 'You are not in this battle')
-  }
+  const inRoom = room.isHost(userId) || room.hasPlayer(userId)
 
   // Loaded with drafts, but only this player's own draft is sent
   const battle = await Battle.findOne({ room: room._id })
+  if (!inRoom && battle?.status !== 'ended') {
+    throw new AppError(403, 'You are not in this battle')
+  }
   if (!battle) throw new AppError(404, 'This room has no battle')
   const me = battle.findParticipant(userId)
   const draft = me?.draft?.language ? { language: me.draft.language, code: me.draft.code } : null

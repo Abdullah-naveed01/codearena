@@ -36,7 +36,16 @@ export default function Leaderboard({ leaderboard, meId, maxAttempts, large = fa
                     className={`h-2 w-2 shrink-0 rounded-full ${p.online ? 'bg-green-400' : 'bg-slate-600'}`}
                   />
                   <span className={`truncate text-white ${large ? 'font-medium' : ''}`}>
-                    {p.name}
+                    {/* A new tab, so opening a profile does not leave the battle */}
+                    <a
+                      href={`/profile/${p.userId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Open profile in a new tab"
+                      className="hover:text-indigo-300 hover:underline"
+                    >
+                      {p.name}
+                    </a>
                     {p.userId === meId && <span className="text-slate-400 font-normal"> (you)</span>}
                   </span>
                   {large && (

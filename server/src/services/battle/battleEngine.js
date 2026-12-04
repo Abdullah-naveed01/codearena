@@ -264,6 +264,7 @@ async function saveResults(battleId) {
       name: p.name,
       bestPassed: p.bestPassed,
       bestAt: p.bestAt,
+      submissions: p.submissions, // a battle where nobody submitted is unrated
       rating: ratingOf.get(p.user.toString()) ?? STARTING_RATING,
     }))
   )

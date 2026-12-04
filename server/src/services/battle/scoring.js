@@ -31,6 +31,15 @@ export function rankPlayers(players) {
   return ranked
 }
 
+/*
+  A win is an outright #1: first place, not shared, against at least one other player.
+  A shared #1 (e.g. nobody passed a test, or exactly the same score and time) is a draw.
+  participants: every player of the battle, with their rank
+*/
+export function isWin(rank, participants) {
+  return rank === 1 && participants.length >= 2 && participants.filter((p) => p.rank === 1).length === 1
+}
+
 // Chance that a player rated `rating` beats one rated `opponentRating` (standard ELO formula)
 export function expectedScore(rating, opponentRating) {
   return 1 / (1 + 10 ** ((opponentRating - rating) / 400))
@@ -43,10 +52,18 @@ export function expectedScore(rating, opponentRating) {
   The total is divided by (number of opponents) so a big battle does not move ratings more
   than a small one.
 
-  players: [{ rank, rating }]  ->  [rating change per player], same order, whole numbers
+  A battle where nobody submitted anything (e.g. the host ended it straight away) is not a real
+  game: everyone would "draw", and the higher-rated players would lose points for it. Such a battle
+  is unrated: every change is 0.
+
+  players: [{ rank, rating, submissions }]  ->  [rating change per player], same order, whole numbers
 */
+export function isRatedBattle(players) {
+  return players.length >= 2 && players.some((p) => p.submissions > 0)
+}
+
 export function calculateRatingChanges(players) {
-  if (players.length < 2) return players.map(() => 0) // nobody to compare with
+  if (!isRatedBattle(players)) return players.map(() => 0) // alone, or nobody submitted
   const opponents = players.length - 1
 
   return players.map((player) => {

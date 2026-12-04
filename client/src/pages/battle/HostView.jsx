@@ -120,7 +120,16 @@ export default function HostView() {
                       title={p.online ? 'In the battle' : 'Not connected'}
                       className={`h-2.5 w-2.5 rounded-full ${p.online ? 'bg-green-400' : 'bg-slate-600'}`}
                     />
-                    <span className="text-white">{p.name}</span>
+                    {/* A new tab, so the host view stays open during the battle */}
+                    <a
+                      href={`/profile/${p.userId}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      title="Open profile in a new tab"
+                      className="text-white hover:text-indigo-300 hover:underline"
+                    >
+                      {p.name}
+                    </a>
                   </span>
                 </td>
                 <td className="px-4 py-3">

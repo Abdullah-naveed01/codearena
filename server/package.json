@@ -8,7 +8,8 @@
     "start": "node src/index.js",
     "make-admin": "node src/scripts/makeAdmin.js",
     "judge:test": "node src/scripts/testJudge.js",
-    "problem:generate": "node src/scripts/generateProblem.js"
+    "problem:generate": "node src/scripts/generateProblem.js",
+    "ratings:recalculate": "node src/scripts/recalculateRatings.js"
   },
   "license": "ISC",
   "type": "module",
