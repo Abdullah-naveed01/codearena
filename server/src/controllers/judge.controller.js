@@ -26,7 +26,7 @@ export async function getProblem(req, res) {
   if (room.status === 'waiting') {
     throw new AppError(400, 'The problem is revealed when the battle starts')
   }
-  res.json({ problem: toPublicProblem(getProblemForRoom(room)) })
+  res.json({ problem: toPublicProblem(await getProblemForRoom(room)) })
 }
 
 // Checks shared by Run and Submit. Returns the room and the validated { language, code }.
@@ -86,7 +86,8 @@ export async function runCode(req, res) {
   if (me && isDone(me, battle.maxAttempts)) {
     throw new AppError(400, me.bestVerdict === 'accepted' ? 'You already solved this problem' : 'No attempts left')
   }
-  const result = await oneAtATime(req.user._id, () => runExamples(getProblemForRoom(room), language, code))
+  const problem = await getProblemForRoom(room)
+  const result = await oneAtATime(req.user._id, () => runExamples(problem, language, code))
   res.json({ result })
 }
 

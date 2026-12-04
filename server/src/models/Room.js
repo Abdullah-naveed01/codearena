@@ -32,6 +32,10 @@ const roomSchema = new mongoose.Schema(
     // Set when the host starts the battle. endsAt = startedAt + time limit.
     startedAt: { type: Date, default: null },
     endsAt: { type: Date, default: null },
+    // M4: the problem the host is looking at in the preview, and the one the battle uses once started
+    previewProblem: { type: mongoose.Schema.Types.ObjectId, ref: 'Problem', default: null },
+    previewNotice: { type: String, default: null }, // set when the AI failed and a saved problem was picked
+    problem: { type: mongoose.Schema.Types.ObjectId, ref: 'Problem', default: null },
   },
   { timestamps: true }
 )

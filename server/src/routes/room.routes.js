@@ -5,6 +5,7 @@ import {
   joinRoom,
   kickPlayer,
   leaveRoom,
+  previewProblem,
   startBattle,
 } from '../controllers/room.controller.js'
 import { getProblem, runCode, submitCode } from '../controllers/judge.controller.js'
@@ -21,6 +22,7 @@ router.post('/join', joinRoom)
 router.get('/:code', getRoom)
 router.post('/:code/leave', leaveRoom)
 router.post('/:code/kick', kickPlayer)
+router.post('/:code/problem/preview', previewProblem) // M4: the host generates a problem to look at
 router.post('/:code/start', startBattle)
 
 // Battle: problem, run and submit (M6)

@@ -133,7 +133,7 @@ function syncTimers() {
 
 // Called when the host starts the battle. room: populated with players.
 export async function createBattle(room) {
-  const problem = getProblemForRoom(room)
+  const problem = await getProblemForRoom(room)
   const battle = await Battle.create({
     room: room._id,
     code: room.code,
@@ -227,7 +227,7 @@ export async function finishBattle(code) {
 async function autoSubmitLatestCode(battleId) {
   const battle = await Battle.findById(battleId) // fresh: includes the submissions that just finished
   const room = await Room.findById(battle.room)
-  const problem = getProblemForRoom(room)
+  const problem = await getProblemForRoom(room)
 
   const toSubmit = []
   for (const p of battle.participants) {
@@ -330,7 +330,7 @@ export async function judgeAndRecord({ room, battle, userId, language, code, aut
   const work = (async () => {
     let result
     try {
-      result = await judgeSubmission(getProblemForRoom(room), language, code)
+      result = await judgeSubmission(await getProblemForRoom(room), language, code)
     } catch (err) {
       await returnAttempt(battle, userId)
       throw err

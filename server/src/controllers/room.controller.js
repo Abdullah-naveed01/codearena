@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import Room from '../models/Room.js'
 import Battle from '../models/Battle.js'
+import Problem from '../models/Problem.js'
 import AppError from '../utils/AppError.js'
 import { generateRoomCode, normalizeRoomCode, ROOM_CODE_REGEX } from '../utils/roomCode.js'
 import { validateRoomSettings } from '../utils/validators.js'
@@ -11,6 +12,8 @@ import {
   lobbyChannel,
   userChannel,
 } from '../sockets/lobby.js'
+import { generateProblem } from '../services/ai/problemGenerator.js'
+import { getProblemById, toPublicProblem } from '../problems/index.js'
 import { createBattle, emitBattleUpdate, endIfEveryoneDone } from '../services/battle/battleEngine.js'
 
 // Read and check the :code in the URL, then load the room (404 if missing)
@@ -42,6 +45,8 @@ export async function createRoom(req, res) {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const room = await Room.create({ code: generateRoomCode(), host: req.user._id, settings })
+      // Start writing the problem now, while players join (M4). Not awaited: the room is ready at once.
+      startGeneration(room, req.user._id).catch((err) => console.error(`Problem generation for room ${room.code} failed:`, err))
       const populated = await findRoomByCode(room.code)
       return sendRoom(req, res, populated, 201)
     } catch (err) {
@@ -173,8 +178,70 @@ export async function kickPlayer(req, res) {
   res.json({ message: 'Player removed' })
 }
 
-// POST /api/rooms/:code/start  (only this room's host)
-// Marks the room as live, fixes the end time, and tells the lobby to move to the arena.
+/*
+  Problem generation (M4). It starts in the background as soon as a room is created, so the problem
+  is usually ready by the time the host clicks Start Battle. The result is saved in the room
+  (previewProblem + previewNotice).
+  generations: the generation running right now for each room code. A running generation always
+  ends with a problem the host has not seen yet, so a preview request simply waits for it.
+*/
+const generations = new Map()
+
+function startGeneration(room, createdBy) {
+  if (!generations.has(room.code)) {
+    const job = (async () => {
+      const { problemId, generated, failReason } = await generateProblem({
+        topic: room.settings.topic,
+        difficulty: room.settings.difficulty,
+        createdBy,
+      })
+      const notice = generated
+        ? null
+        : `The AI could not make a valid problem${failReason ? ` (${failReason})` : ''}, so a saved problem was picked instead.`
+      // Only while the room is still waiting: a late result must not change a battle that has started
+      await Room.updateOne({ _id: room._id, status: 'waiting' }, { previewProblem: problemId, previewNotice: notice })
+      return { problemId, notice }
+    })().finally(() => generations.delete(room.code))
+    generations.set(room.code, job)
+  }
+  return generations.get(room.code)
+}
+
+// POST /api/rooms/:code/problem/preview  { regenerate? }  (only this room's host, before the battle)
+// Returns the room's problem for the host to look at: the one generated in the background
+// (waiting for it if it is not ready yet), or a new one when regenerate is true.
+// If the AI fails, a saved problem is picked and the notice says why.
+export async function previewProblem(req, res) {
+  const room = await loadRoom(req.params.code)
+
+  if (!room.isHost(req.user._id)) {
+    throw new AppError(403, 'Only the host can choose the problem')
+  }
+  if (room.status !== 'waiting') {
+    throw new AppError(400, 'This battle has already started or the room is closed')
+  }
+
+  let preview
+  if (generations.has(room.code)) {
+    preview = await generations.get(room.code) // still being generated: wait for it
+  } else if (room.previewProblem && !req.body?.regenerate) {
+    preview = { problemId: room.previewProblem, notice: room.previewNotice } // ready
+  } else {
+    preview = await startGeneration(room, req.user._id) // Regenerate (or nothing was generated yet)
+  }
+
+  const problem = await getProblemById(preview.problemId)
+  res.json({
+    problem: toPublicProblem(problem),
+    hiddenTestCount: problem.hiddenTests.length, // only the number: the tests stay on the server
+    generated: !preview.notice, // false: the AI failed and a saved problem was picked
+    notice: preview.notice,
+  })
+}
+
+// POST /api/rooms/:code/start  { problemId }  (only this room's host)
+// Starts the battle with the problem from the preview: marks the room as live, fixes the end time,
+// and tells the lobby to move to the arena.
 export async function startBattle(req, res) {
   const room = await loadRoom(req.params.code)
   const io = req.app.get('io')
@@ -188,26 +255,33 @@ export async function startBattle(req, res) {
   if (room.players.length === 0) {
     throw new AppError(400, 'Wait for at least one player to join')
   }
+  // Must be the problem the host is looking at (not an old preview, nor any problem id)
+  const problemId = req.body?.problemId
+  if (!room.previewProblem || room.previewProblem.toString() !== problemId) {
+    throw new AppError(400, 'Generate a problem and choose it before starting the battle')
+  }
 
   const startedAt = new Date()
   const endsAt = new Date(startedAt.getTime() + room.settings.timeLimit * 60 * 1000)
 
-  // Only updates a room that is still waiting, so a double click cannot start it twice
+  // Only updates a room that is still waiting with the same preview, so a double click
+  // (or a Regenerate finishing at the same moment) cannot start it twice or with another problem
   const updated = await Room.findOneAndUpdate(
-    { _id: room._id, status: 'waiting' },
-    { status: 'live', startedAt, endsAt }
+    { _id: room._id, status: 'waiting', previewProblem: room.previewProblem },
+    { status: 'live', startedAt, endsAt, problem: room.previewProblem }
   )
   if (!updated) {
-    throw new AppError(409, 'This battle has already started')
+    throw new AppError(409, 'The battle has already started, or the problem changed: please try again')
   }
 
   // The battle record: players, timer and (later) results. It also starts the server-side timer.
   try {
     await createBattle(await findRoomByCode(room.code))
   } catch (err) {
-    await Room.updateOne({ _id: room._id }, { status: 'waiting', startedAt: null, endsAt: null })
+    await Room.updateOne({ _id: room._id }, { status: 'waiting', startedAt: null, endsAt: null, problem: null })
     throw err
   }
+  await Problem.updateOne({ _id: room.previewProblem }, { $inc: { timesUsed: 1 } })
 
   io.to(lobbyChannel(room.code)).emit('battle:started', { code: room.code })
   await emitLobbyUpdate(io, room.code)

@@ -4,6 +4,7 @@ import useAuth from '../../hooks/useAuth.js'
 import api, { parseApiError } from '../../api/client.js'
 import { getSocket } from '../../socket/socket.js'
 import { DIFFICULTY_STYLES, LANGUAGE_LABELS } from '../../constants/rooms.js'
+import ProblemPreviewModal from '../../components/battle/ProblemPreviewModal.jsx'
 
 export default function Lobby() {
   const { code: rawCode } = useParams()
@@ -17,6 +18,12 @@ export default function Lobby() {
   const [liveError, setLiveError] = useState('')
   const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
+  // Problem preview (host only, M4)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [preview, setPreview] = useState(null) // { problem, hiddenTestCount, generated, notice }
+  const [generating, setGenerating] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [previewError, setPreviewError] = useState('')
   const isHost = room?.host.id === user.id
 
   // 1. Load the room. Opening a shared link to a room you are not in joins it automatically.
@@ -133,17 +140,39 @@ export default function Lobby() {
     }
   }
 
+  // M4: "Start Battle" first shows the host the room's problem (written by the AI and checked on Judge0).
+  // The server starts generating it when the room is created, so it is usually ready already.
+  // regenerate: ask for a new one. Only "Use this problem" actually starts the battle.
+  const loadPreview = async (regenerate = false) => {
+    setGenerating(true)
+    setPreviewError('')
+    try {
+      const { data } = await api.post(`/rooms/${room.code}/problem/preview`, { regenerate })
+      setPreview(data)
+    } catch (err) {
+      setPreviewError(parseApiError(err).message)
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  // Reopening after Cancel shows the same problem (or the generation still running)
+  const openPreview = () => {
+    setPreviewOpen(true)
+    if (!preview && !generating) loadPreview()
+  }
+
   // The server marks the room live and broadcasts battle:started, which moves the players to the arena.
   // The host goes to the host view.
   const startBattle = async () => {
-    setBusy(true)
+    setStarting(true)
+    setPreviewError('')
     try {
-      await api.post(`/rooms/${room.code}/start`)
+      await api.post(`/rooms/${room.code}/start`, { problemId: preview.problem.id })
       navigate(`/rooms/${room.code}/host`, { replace: true })
     } catch (err) {
-      setLiveError(parseApiError(err).message)
-    } finally {
-      setBusy(false)
+      setPreviewError(parseApiError(err).message)
+      setStarting(false)
     }
   }
 
@@ -158,6 +187,18 @@ export default function Lobby() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-6">
+      {isHost && previewOpen && (
+        <ProblemPreviewModal
+          preview={preview}
+          generating={generating}
+          starting={starting}
+          error={previewError}
+          onUse={startBattle}
+          onRegenerate={() => loadPreview(true)}
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
+
       {liveError && (
         <div className="rounded-md bg-yellow-500/15 border border-yellow-500/40 px-4 py-3 text-yellow-200">
           {liveError}
@@ -185,7 +226,7 @@ export default function Lobby() {
         <div className="flex gap-3">
           {isHost && room.status === 'waiting' && (
             <button
-              onClick={startBattle}
+              onClick={openPreview}
               disabled={busy || room.players.length === 0}
               title={room.players.length === 0 ? 'Wait for at least one player to join' : undefined}
               className="rounded-md bg-green-600 hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 font-medium text-white"

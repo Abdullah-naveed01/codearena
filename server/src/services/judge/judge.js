@@ -44,6 +44,14 @@ export function judgeTest(run, expectedOutput) {
   return { verdict: VERDICTS.WRONG_ANSWER, message: 'Output does not match the expected output' }
 }
 
+/*
+  Run a program on some inputs, with the same limits as players' code, and return the raw results
+  (no verdicts). Used by the AI problem generator to run its reference solution and starter code.
+*/
+export function runProgram(language, code, inputs) {
+  return runTests(language, code, inputs, LIMITS)
+}
+
 function shorten(text) {
   return text.length > MAX_SHOWN_OUTPUT ? `${text.slice(0, MAX_SHOWN_OUTPUT)}\n... (output cut off)` : text
 }
