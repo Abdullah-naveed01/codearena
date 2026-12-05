@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import Editor from '@monaco-editor/react'
-import '../../editor/monacoSetup.js'
+import { EDITOR_THEME } from '../../editor/monacoSetup.js'
+import { Eye, X } from 'lucide-react'
 import { EDITOR_OPTIONS } from '../../editor/editorOptions.js'
 import { getSocket } from '../../socket/socket.js'
 import { LANGUAGE_LABELS } from '../../constants/rooms.js'
 import { PLAYER_STATUS } from '../../constants/battle.js'
+import { EditorSkeleton } from '../hud/Skeleton.jsx'
 
 // "updated 12 s ago"
 function ago(date, now) {
@@ -58,18 +60,21 @@ export default function SpectatePanel({ roomCode, player, onClose }) {
   return (
     <aside
       aria-label={`${player.name}'s code`}
-      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-3xl flex-col border-l border-slate-700 bg-slate-900 shadow-2xl"
+      className="fixed inset-y-0 right-0 z-40 flex w-full max-w-3xl flex-col border-l border-hud-cyan/25 bg-hud-950/95 shadow-glow-lg backdrop-blur-xl"
     >
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-700 bg-slate-800 px-4 py-3">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hud-cyan/15 bg-hud-900/80 px-4 py-3">
         <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Watching live · read-only</p>
-          <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
+          <p className="hud-label flex items-center gap-1.5 !text-hud-cyan-soft">
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            Watching live · read-only
+          </p>
+          <h2 className="flex items-center gap-2 font-display text-lg font-semibold tracking-wide text-white">
             <span
               title={player.online ? 'In the battle' : 'Not connected'}
-              className={`h-2.5 w-2.5 rounded-full ${player.online ? 'bg-green-400' : 'bg-slate-600'}`}
+              className={`h-2.5 w-2.5 rounded-full ${player.online ? 'bg-hud-green shadow-[0_0_6px_rgb(52_211_153)]' : 'bg-slate-600'}`}
             />
             {player.name}
-            <span className={`rounded px-2 py-0.5 text-xs font-normal ${status.className}`}>{status.label}</span>
+            <span className={`rounded px-2 py-0.5 font-sans text-xs font-normal ${status.className}`}>{status.label}</span>
           </h2>
           <p className="text-sm text-slate-400">
             {draft?.language ? LANGUAGE_LABELS[draft.language] : 'No code yet'}
@@ -78,15 +83,16 @@ export default function SpectatePanel({ roomCode, player, onClose }) {
         </div>
         <button
           onClick={onClose}
-          className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-700"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-hud-cyan/30 px-3 py-1.5 text-sm text-slate-200 hover:bg-hud-cyan/10"
         >
+          <X className="h-4 w-4" aria-hidden="true" />
           Close
         </button>
       </header>
 
-      <div className="min-h-0 flex-1">
+      <div className="min-h-0 flex-1 bg-[#060e1f]">
         {draft === null ? (
-          <p className="p-6 text-slate-400">Loading code...</p>
+          <EditorSkeleton label="Loading code" />
         ) : !draft.source ? (
           <p className="p-6 text-slate-400">
             {player.name} has not typed anything yet. Their code appears here a moment after they start.
@@ -94,11 +100,11 @@ export default function SpectatePanel({ roomCode, player, onClose }) {
         ) : (
           <Editor
             height="100%"
-            theme="vs-dark"
+            theme={EDITOR_THEME}
             language={draft.language}
             value={draft.source}
             options={{ ...EDITOR_OPTIONS, readOnly: true, domReadOnly: true }}
-            loading={<p className="text-slate-400">Loading editor...</p>}
+            loading={<EditorSkeleton />}
           />
         )}
       </div>

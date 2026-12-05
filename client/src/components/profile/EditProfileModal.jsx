@@ -3,6 +3,9 @@ import api, { parseApiError } from '../../api/client.js'
 import Avatar from '../common/Avatar.jsx'
 import { AVATAR_COLORS, avatarColorOf } from '../../constants/avatar.js'
 import { resizeToAvatar } from '../../utils/image.js'
+import { Upload } from 'lucide-react'
+import GlowButton from '../hud/GlowButton.jsx'
+import Modal, { ModalTitle } from '../hud/Modal.jsx'
 
 // Edit your own name and avatar: upload a picture, or use your initials on a colour you pick.
 // user: your account (useAuth().user). onSaved(updatedUser) runs after a successful save.
@@ -51,14 +54,15 @@ export default function EditProfileModal({ user, onClose, onSaved }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
-      <form onSubmit={save} className="w-full max-w-md space-y-5 rounded-xl bg-slate-800 p-6 shadow-2xl">
-        <h2 className="text-lg font-semibold text-white">Edit profile</h2>
-
+    <Modal size="md" label="Edit profile" bodyClassName="" header={<ModalTitle title="Edit profile" />}>
+      <form onSubmit={save} className="space-y-5 p-6">
         <div className="flex items-center gap-4">
-          <Avatar user={preview} size="lg" />
+          <span className="rounded-full p-1 shadow-glow ring-2 ring-hud-cyan/60">
+            <Avatar user={preview} size="lg" />
+          </span>
           <div className="flex flex-col gap-2 text-sm">
-            <label className="cursor-pointer rounded-md bg-indigo-600 px-3 py-1.5 text-center font-medium text-white hover:bg-indigo-500">
+            <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-hud-cyan px-3 py-1.5 text-center font-semibold text-hud-950 shadow-glow-sm transition-shadow hover:shadow-glow">
+              <Upload className="h-4 w-4" aria-hidden="true" />
               Upload picture
               <input type="file" accept="image/png,image/jpeg,image/webp" onChange={pickImage} className="hidden" />
             </label>
@@ -69,7 +73,7 @@ export default function EditProfileModal({ user, onClose, onSaved }) {
                   setNewImage(null)
                   setRemoveImage(true)
                 }}
-                className="rounded-md border border-slate-600 px-3 py-1.5 text-slate-300 hover:bg-slate-700"
+                className="rounded-lg border border-hud-cyan/25 px-3 py-1.5 text-slate-200 hover:bg-hud-cyan/10"
               >
                 Use initials instead
               </button>
@@ -78,8 +82,8 @@ export default function EditProfileModal({ user, onClose, onSaved }) {
         </div>
 
         <div>
-          <p className="mb-2 text-sm text-slate-300">
-            Colour <span className="text-slate-500">(shown when there is no picture)</span>
+          <p className="mb-2 hud-label !text-slate-300">
+            Colour <span className="normal-case tracking-normal text-slate-400">(shown when there is no picture)</span>
           </p>
           <div className="flex flex-wrap gap-2">
             {Object.entries(AVATAR_COLORS).map(([key, className]) => (
@@ -89,16 +93,14 @@ export default function EditProfileModal({ user, onClose, onSaved }) {
                 onClick={() => setColor(key)}
                 aria-label={key}
                 title={key}
-                className={`h-8 w-8 rounded-full ${className} ${
-                  color === key ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-800' : ''
-                }`}
+                className={`h-8 w-8 rounded-full ${className} ${color === key ? 'ring-2 ring-hud-cyan ring-offset-2 ring-offset-hud-900 shadow-glow' : ''}`}
               />
             ))}
           </div>
         </div>
 
         <div>
-          <label htmlFor="profile-name" className="mb-1 block text-sm text-slate-300">
+          <label htmlFor="profile-name" className="mb-1.5 block hud-label !text-slate-300">
             Name
           </label>
           <input
@@ -106,31 +108,23 @@ export default function EditProfileModal({ user, onClose, onSaved }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={50}
-            className="w-full rounded-md border border-slate-600 bg-slate-900 px-3 py-2 text-white focus:border-indigo-500 focus:outline-none"
+            aria-invalid={errors.name ? 'true' : undefined}
+            className="hud-field h-11 w-full px-3.5"
           />
           {errors.name && <p className="mt-1 text-sm text-red-300">{errors.name}</p>}
         </div>
 
         {message && <p className="text-sm text-red-300">{message}</p>}
 
-        <div className="flex justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={saving}
-            className="rounded-md border border-slate-600 px-4 py-2 text-slate-300 hover:bg-slate-700"
-          >
+        <div className="flex justify-end gap-3 border-t border-hud-cyan/10 pt-4">
+          <GlowButton variant="ghost" onClick={onClose} disabled={saving}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="rounded-md bg-green-600 px-5 py-2 font-medium text-white hover:bg-green-500 disabled:opacity-50"
-          >
+          </GlowButton>
+          <GlowButton type="submit" variant="success" disabled={saving}>
             {saving ? 'Saving...' : 'Save'}
-          </button>
+          </GlowButton>
         </div>
       </form>
-    </div>
+    </Modal>
   )
 }

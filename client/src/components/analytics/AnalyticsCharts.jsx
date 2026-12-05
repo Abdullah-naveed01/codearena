@@ -16,7 +16,7 @@ import { VERDICTS } from '../../constants/verdicts.js'
 /*
   Charts for the class analytics page (M11), built with Recharts.
   Colours: series 1 (average score) is blue and series 2 (accuracy) is orange, always in that order.
-  Both were checked for colour-blind separation and contrast on the slate-800 card background.
+  Both were checked for colour-blind separation and contrast on the navy HUD card background.
   Text always uses the normal text colours; only the marks carry the series colour.
   No animation: the numbers are shown as they are, straight away.
 */
@@ -25,8 +25,8 @@ const SERIES = {
   accuracy: { label: 'Accuracy', color: '#e76624' },
 }
 const SERIES_ORDER = ['averageScore', 'accuracy']
-const GRID = '#334155' // slate-700
-const AXIS = '#94a3b8' // slate-400
+const GRID = 'rgba(34, 211, 238, 0.1)' // faint HUD cyan grid
+const AXIS = '#94a3b8' // slate-400 (readable on navy)
 const formatPercent = (v) => (v === null || v === undefined ? '—' : `${v}%`)
 
 function Swatch({ color }) {
@@ -38,7 +38,7 @@ function PercentTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null
   const row = payload[0].payload
   return (
-    <div className="rounded-md border border-slate-600 bg-slate-900 px-3 py-2 text-sm shadow-lg">
+    <div className="rounded-lg border border-hud-cyan/30 bg-hud-950/95 px-3 py-2 shadow-glow-sm backdrop-blur text-sm shadow-lg">
       <p className="mb-1 font-semibold capitalize text-white">{label}</p>
       {payload.map((p) => (
         <p key={p.dataKey} className="flex items-center gap-2 text-slate-300">
@@ -76,7 +76,7 @@ export function ScoreAccuracyChart({ data, categoryKey }) {
             textAnchor={crowded ? 'end' : 'middle'}
           />
           <YAxis stroke={AXIS} fontSize={12} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} unit="%" />
-          <Tooltip content={<PercentTooltip />} cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }} />
+          <Tooltip content={<PercentTooltip />} cursor={{ fill: 'rgba(34, 211, 238, 0.06)' }} />
           {/* Same order as the bars (Recharts would sort the legend alphabetically) */}
           <Legend verticalAlign="top" height={30} formatter={legendText} itemSorter={(item) => SERIES_ORDER.indexOf(item.dataKey)} />
           {SERIES_ORDER.map((key) => (
@@ -92,7 +92,7 @@ function TrendTooltip({ active, payload }) {
   if (!active || !payload?.length) return null
   const b = payload[0].payload
   return (
-    <div className="rounded-md border border-slate-600 bg-slate-900 px-3 py-2 text-sm shadow-lg">
+    <div className="rounded-lg border border-hud-cyan/30 bg-hud-950/95 px-3 py-2 shadow-glow-sm backdrop-blur text-sm shadow-lg">
       <p className="font-semibold text-white">{b.problemTitle}</p>
       <p className="text-xs text-slate-400">
         Room {b.code} · {new Date(b.date).toLocaleDateString()} · {b.players} players
@@ -123,8 +123,8 @@ export function ScoreTrendChart({ data }) {
             dataKey="averageScore"
             stroke={SERIES.averageScore.color}
             strokeWidth={2}
-            dot={{ r: 4, fill: SERIES.averageScore.color, stroke: '#1e293b', strokeWidth: 2 }}
-            activeDot={{ r: 6, stroke: '#1e293b', strokeWidth: 2 }}
+            dot={{ r: 4, fill: SERIES.averageScore.color, stroke: '#050b18', strokeWidth: 2 }}
+            activeDot={{ r: 6, stroke: '#050b18', strokeWidth: 2 }}
             isAnimationActive={false}
           />
         </LineChart>
@@ -147,10 +147,10 @@ export function VerdictChart({ verdicts }) {
           <XAxis type="number" stroke={AXIS} fontSize={12} allowDecimals={false} />
           <YAxis type="category" dataKey="verdict" stroke={AXIS} fontSize={12} width={140} />
           <Tooltip
-            cursor={{ fill: 'rgba(148, 163, 184, 0.08)' }}
+            cursor={{ fill: 'rgba(34, 211, 238, 0.06)' }}
             content={({ active, payload }) =>
               active && payload?.length ? (
-                <div className="rounded-md border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-slate-300 shadow-lg">
+                <div className="rounded-lg border border-hud-cyan/30 bg-hud-950/95 px-3 py-2 shadow-glow-sm backdrop-blur text-sm text-slate-300 shadow-lg">
                   <span className="font-semibold text-white">{payload[0].payload.verdict}</span>: {payload[0].payload.count} submits (
                   {payload[0].payload.share}%)
                 </div>

@@ -1,48 +1,52 @@
-import { DIFFICULTY_STYLES } from '../../constants/rooms.js'
+import { DifficultyBadge } from '../hud/Badges.jsx'
 
 // Left side of the arena: problem statement, input/output format and examples.
 // showHeader: false when the page already shows the title and difficulty (practice arena).
+function SectionTitle({ children }) {
+  return <h2 className="mb-2 flex items-center gap-2 hud-label !text-hud-cyan-soft before:h-px before:w-3 before:bg-hud-cyan/60">{children}</h2>
+}
+
 export default function ProblemPanel({ problem, showHeader = true }) {
   return (
-    <div className="h-full overflow-y-auto p-6 space-y-6">
+    <div className="h-full space-y-6 overflow-y-auto p-5 sm:p-6">
       {showHeader && (
         <div>
-          <h1 className="text-2xl font-bold text-white">{problem.title}</h1>
-          <span className={`text-sm font-medium capitalize ${DIFFICULTY_STYLES[problem.difficulty]}`}>
-            {problem.difficulty}
-          </span>
+          <h1 className="font-display text-xl font-bold tracking-wide text-white sm:text-2xl">{problem.title}</h1>
+          <DifficultyBadge difficulty={problem.difficulty} className="mt-2" />
         </div>
       )}
 
-      <div className="space-y-3 text-slate-300 leading-relaxed">
+      <div className="space-y-3 text-[15px] leading-relaxed text-slate-200">
         {problem.description.map((paragraph, i) => (
           <p key={i}>{paragraph}</p>
         ))}
       </div>
 
       <section>
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400 mb-2">Input</h2>
-        <p className="text-slate-300">{problem.inputFormat}</p>
+        <SectionTitle>Input</SectionTitle>
+        <p className="rounded-lg border-l-2 border-hud-cyan/40 bg-hud-cyan/5 px-3 py-2 text-sm leading-relaxed text-slate-200">{problem.inputFormat}</p>
       </section>
 
       <section>
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400 mb-2">Output</h2>
-        <p className="text-slate-300">{problem.outputFormat}</p>
+        <SectionTitle>Output</SectionTitle>
+        <p className="rounded-lg border-l-2 border-hud-cyan/40 bg-hud-cyan/5 px-3 py-2 text-sm leading-relaxed text-slate-200">{problem.outputFormat}</p>
       </section>
 
       {problem.examples.map((example, i) => (
         <section key={i}>
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400 mb-2">Example {i + 1}</h2>
-          <div className="rounded-lg bg-slate-900 border border-slate-700 p-4 space-y-3 text-sm">
-            <div>
-              <p className="text-slate-500 mb-1">Input</p>
-              <pre className="font-mono text-white whitespace-pre-wrap">{example.input}</pre>
+          <SectionTitle>Example {i + 1}</SectionTitle>
+          <div className="overflow-hidden rounded-lg border border-hud-cyan/15 bg-hud-950/70 text-sm">
+            <div className="grid divide-hud-cyan/10 sm:grid-cols-2 sm:divide-x">
+              <div className="p-3">
+                <p className="hud-label mb-1.5">Input</p>
+                <pre className="whitespace-pre-wrap break-all font-mono text-white">{example.input}</pre>
+              </div>
+              <div className="border-t border-hud-cyan/10 p-3 sm:border-t-0">
+                <p className="hud-label mb-1.5">Output</p>
+                <pre className="whitespace-pre-wrap break-all font-mono text-emerald-200">{example.output}</pre>
+              </div>
             </div>
-            <div>
-              <p className="text-slate-500 mb-1">Output</p>
-              <pre className="font-mono text-white whitespace-pre-wrap">{example.output}</pre>
-            </div>
-            {example.explanation && <p className="text-slate-400">{example.explanation}</p>}
+            {example.explanation && <p className="border-t border-hud-cyan/10 px-3 py-2 text-slate-300">{example.explanation}</p>}
           </div>
         </section>
       ))}

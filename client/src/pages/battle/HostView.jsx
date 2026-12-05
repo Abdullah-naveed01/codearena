@@ -4,7 +4,6 @@ import useAuth from '../../hooks/useAuth.js'
 import useBattle from '../../hooks/useBattle.js'
 import api, { parseApiError } from '../../api/client.js'
 import { PLAYER_STATUS } from '../../constants/battle.js'
-import { VERDICTS } from '../../constants/verdicts.js'
 import { formatDuration } from '../../utils/format.js'
 import CountdownTimer from '../../components/battle/CountdownTimer.jsx'
 import ExportButtons from '../../components/battle/ExportButtons.jsx'
@@ -13,6 +12,14 @@ import SuspiciousBadge from '../../components/battle/SuspiciousBadge.jsx'
 import IntegrityPanel from '../../components/battle/IntegrityPanel.jsx'
 import useAntiCheatReport from '../../hooks/useAntiCheatReport.js'
 import { homePath, isAdmin } from '../../utils/roles.js'
+import { Eye, MonitorPlay, Square, UserX, Users } from 'lucide-react'
+import Alert from '../../components/hud/Alert.jsx'
+import AnimatedNumber from '../../components/hud/AnimatedNumber.jsx'
+import { VerdictBadge } from '../../components/hud/Badges.jsx'
+import EmptyState from '../../components/hud/EmptyState.jsx'
+import GlassPanel from '../../components/hud/GlassPanel.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import { PageSkeleton } from '../../components/hud/Skeleton.jsx'
 
 // The live code viewer brings in the Monaco editor: loaded only when the host first opens it
 const SpectatePanel = lazy(() => import('../../components/battle/SpectatePanel.jsx'))
@@ -39,16 +46,18 @@ export default function HostView() {
 
   if (error) {
     return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <p className="text-red-300 bg-red-500/15 border border-red-500/40 rounded-md px-4 py-3">{error}</p>
-        <Link to={homePath(user)} className="inline-block mt-6 text-indigo-400 hover:underline">
+      <div className="mx-auto max-w-md px-4 py-20 text-center">
+        <Alert tone="danger" className="text-left">
+          {error}
+        </Alert>
+        <Link to={homePath(user)} className="mt-6 inline-block text-hud-cyan-soft hover:underline">
           {isAdmin(user) ? 'Back to the admin panel' : 'Back to dashboard'}
         </Link>
       </div>
     )
   }
   if (!battle) {
-    return <p className="text-center text-slate-400 mt-20">Loading battle...</p>
+    return <PageSkeleton label="Loading battle" />
   }
   // Players have the arena instead
   if (!isHost && !readOnly) {
@@ -90,69 +99,76 @@ export default function HostView() {
     (battle.status === 'finishing' && 'Judging the final submissions... the results will open in a moment.') ||
     (!live && 'Time is up. Waiting a few seconds for the last submissions...')
 
-  return (
-    <div className="max-w-5xl mx-auto px-4 py-10 space-y-6">
-      {banner && (
-        <div className="rounded-md bg-yellow-500/15 border border-yellow-500/40 px-4 py-3 text-yellow-200">{banner}</div>
-      )}
+  const tiles = [
+    ['Players', players.length, 'text-white'],
+    ['Accepted', count('accepted'), 'text-emerald-300'],
+    ['Submitted', count('submitted'), 'text-amber-300'],
+    ['Out of attempts', count('out_of_attempts'), 'text-orange-300'],
+    ['Still coding', count('coding'), 'text-hud-cyan-soft'],
+  ]
 
-      <div className="bg-slate-800 rounded-xl p-6 shadow-lg flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      {banner && <Alert tone="warning">{banner}</Alert>}
+
+      <GlassPanel glow className="flex flex-wrap items-center justify-between gap-6 p-6">
+        <div className="min-w-0">
+          <p className="hud-label flex items-center gap-1.5 !text-hud-cyan-soft">
+            <MonitorPlay className="h-3.5 w-3.5" aria-hidden="true" />
             {readOnly ? 'Admin view (read-only)' : 'Host view'} · Room {battle.code}
           </p>
-          <h1 className="text-2xl font-bold text-white">{battle.problem.title}</h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-wide text-white">{battle.problem.title}</h1>
+          {/* Same counts as before, also as tiles below */}
+          <p className="sr-only">
             {players.length} players · {count('accepted')} accepted · {count('submitted')} submitted · {count('out_of_attempts')} out of attempts ·{' '}
             {count('coding')} still coding
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-6">
+        <div className="flex flex-wrap items-center gap-4">
           <ExportButtons roomCode={roomCode} onError={setActionError} />
           <CountdownTimer endsAt={battle.endsAt} clockOffset={clockOffset} onExpire={handleExpire} />
           {!readOnly && (
-            <button
-              onClick={endBattle}
-              disabled={!live || ending}
-              className="rounded-md bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 font-medium text-white"
-            >
+            <GlowButton variant="danger" icon={Square} onClick={endBattle} disabled={!live || ending}>
               {ending ? 'Ending...' : 'End Battle'}
-            </button>
+            </GlowButton>
           )}
         </div>
+      </GlassPanel>
+
+      <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {tiles.map(([label, value, color]) => (
+          <GlassPanel key={label} brackets={false} className="px-4 py-3">
+            <p className="hud-label">{label}</p>
+            <AnimatedNumber value={value} duration={0.6} className={`mt-1 block font-display text-2xl font-bold ${color}`} />
+          </GlassPanel>
+        ))}
       </div>
 
-      <div className="bg-slate-800 rounded-xl shadow-lg overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-700">
-              <th className="px-4 py-3">Rank</th>
-              <th className="px-4 py-3">Player</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3">Tests passed</th>
-              <th className="px-4 py-3">Best verdict</th>
-              <th className="px-4 py-3">Time</th>
-              <th className="px-4 py-3">Attempts</th>
-              <th className="px-4 py-3" title="Tab switches, leaving the window and pastes from outside the editor">
-                Suspicious
-              </th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-700/60">
-            {players.map((p) => (
-              <tr
-                key={p.userId}
-                onClick={() => setWatchingId(p.userId)}
-                title="Click to watch this player's code live"
-                className={`cursor-pointer ${p.userId === watchingId ? 'bg-indigo-500/15' : 'hover:bg-slate-700/50'}`}
-              >
-                <td className="px-4 py-3 font-mono text-slate-400">#{p.rank}</td>
-                <td className="px-4 py-3">
-                  <span className="flex items-center gap-2">
+      {/* Live monitor: one card per player. Click a card to watch the code. */}
+      {players.length === 0 ? (
+        <GlassPanel>
+          <EmptyState icon={Users} title="No players left in this battle." />
+        </GlassPanel>
+      ) : (
+        <>
+          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {players.map((p) => {
+              const status = PLAYER_STATUS[p.status]
+              const pct = p.total > 0 ? (p.passed / p.total) * 100 : 0
+              return (
+                <li
+                  key={p.userId}
+                  onClick={() => setWatchingId(p.userId)}
+                  title="Click to watch this player's code live"
+                  className={`hud-glass relative cursor-pointer rounded-xl p-4 transition-all ${
+                    p.userId === watchingId ? '!border-hud-cyan shadow-glow' : 'hover:border-hud-cyan/40 hover:shadow-glow-sm'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="font-display text-lg font-bold text-hud-cyan-soft">#{p.rank}</span>
                     <span
                       title={p.online ? 'In the battle' : 'Not connected'}
-                      className={`h-2.5 w-2.5 rounded-full ${p.online ? 'bg-green-400' : 'bg-slate-600'}`}
+                      className={`h-2.5 w-2.5 shrink-0 rounded-full ${p.online ? 'bg-hud-green shadow-[0_0_6px_rgb(52_211_153)]' : 'bg-slate-600'}`}
                     />
                     {/* A new tab, so the host view stays open during the battle */}
                     <a
@@ -161,61 +177,79 @@ export default function HostView() {
                       rel="noreferrer"
                       title="Open profile in a new tab"
                       onClick={(e) => e.stopPropagation()}
-                      className="text-white hover:text-indigo-300 hover:underline"
+                      className="min-w-0 truncate font-medium text-white hover:text-hud-cyan-soft hover:underline"
                     >
                       {p.name}
                     </a>
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <span className={`rounded px-2 py-0.5 text-xs ${PLAYER_STATUS[p.status].className}`}>
-                    {PLAYER_STATUS[p.status].label}
-                  </span>
-                </td>
-                <td className="px-4 py-3 text-white tabular-nums">
-                  {p.passed}/{p.total}
-                </td>
-                <td className={`px-4 py-3 ${VERDICTS[p.bestVerdict]?.color ?? 'text-slate-500'}`}>
-                  {VERDICTS[p.bestVerdict]?.label ?? '—'}
-                </td>
-                <td className="px-4 py-3 text-slate-300 tabular-nums">{formatDuration(p.timeTakenMs)}</td>
-                <td className="px-4 py-3 text-slate-300 tabular-nums">
-                  {p.attempts}/{battle.maxAttempts}
-                </td>
-                <td className="px-4 py-3">
-                  <SuspiciousBadge counts={integrity.report?.counts[p.userId]} />
-                </td>
-                <td className="px-4 py-3 text-right whitespace-nowrap">
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      setWatchingId(p.userId)
-                    }}
-                    className="mr-2 rounded-md border border-indigo-500/50 text-indigo-300 hover:bg-indigo-500/15 px-3 py-1"
-                  >
-                    Watch code
-                  </button>
-                  {!readOnly && (
-                    <button
+                    <span className="ml-auto" title="Tab switches, leaving the window and pastes from outside the editor">
+                      <span className="sr-only">Suspicious: </span>
+                      <SuspiciousBadge counts={integrity.report?.counts[p.userId]} />
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span className={`rounded px-2 py-0.5 text-xs ${status.className}`}>{status.label}</span>
+                    {p.bestVerdict ? <VerdictBadge verdict={p.bestVerdict} /> : <span className="text-xs text-slate-500">—</span>}
+                  </div>
+
+                  <div className="mt-3">
+                    <div className="flex items-baseline justify-between text-xs text-slate-400">
+                      <span>Tests passed</span>
+                      <span className="font-display text-sm text-white tabular-nums">
+                        {p.passed}/{p.total}
+                      </span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-hud-cyan/10" aria-hidden="true">
+                      <div className={`h-full rounded-full transition-[width] duration-500 ${pct === 100 ? 'bg-hud-green' : 'bg-hud-cyan'}`} style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+
+                  <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                    <div>
+                      <dt className="text-slate-400">Time</dt>
+                      <dd className="font-mono text-slate-200 tabular-nums">{formatDuration(p.timeTakenMs)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-slate-400">Attempts</dt>
+                      <dd className="font-mono text-slate-200 tabular-nums">
+                        {p.attempts}/{battle.maxAttempts}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  <div className="mt-4 flex gap-2">
+                    <GlowButton
+                      variant="secondary"
+                      size="xs"
+                      icon={Eye}
                       onClick={(e) => {
                         e.stopPropagation()
-                        kick(p)
+                        setWatchingId(p.userId)
                       }}
-                      disabled={battle.status !== 'live'}
-                      className="rounded-md border border-red-500/50 text-red-300 hover:bg-red-500/15 disabled:opacity-40 px-3 py-1"
                     >
-                      Kick
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {players.length === 0 && <p className="p-6 text-slate-400 text-sm">No players left in this battle.</p>}
-      </div>
-      {players.length > 0 && (
-        <p className="text-xs text-slate-500">Click a player to watch their code live (read-only; it updates a moment after they stop typing).</p>
+                      Watch code
+                    </GlowButton>
+                    {!readOnly && (
+                      <GlowButton
+                        variant="danger"
+                        size="xs"
+                        icon={UserX}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          kick(p)
+                        }}
+                        disabled={battle.status !== 'live'}
+                      >
+                        Kick
+                      </GlowButton>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+          <p className="text-xs text-slate-400">Click a player to watch their code live (read-only; it updates a moment after they stop typing).</p>
+        </>
       )}
 
       {!readOnly && (
@@ -227,7 +261,7 @@ export default function HostView() {
       {watching && (
         <Suspense
           fallback={
-            <div className="fixed inset-y-0 right-0 z-40 w-full max-w-3xl border-l border-slate-700 bg-slate-900 p-6 text-slate-400">
+            <div className="fixed inset-y-0 right-0 z-40 w-full max-w-3xl border-l border-hud-cyan/25 bg-hud-950/95 p-6 text-slate-400 backdrop-blur-xl">
               Loading code viewer...
             </div>
           }

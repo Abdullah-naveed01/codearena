@@ -6,4 +6,7 @@ export const EDITOR_OPTIONS = {
   automaticLayout: true, // resize with the window
   tabSize: 4,
   padding: { top: 12 },
+  // HUD look: JetBrains Mono (loaded in index.html), no ligatures
+  fontFamily: "'JetBrains Mono', Consolas, 'Courier New', monospace",
+  fontLigatures: false,
 }

@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
 import { homePath } from '../../utils/roles.js'
+import { PageSkeleton } from '../hud/Skeleton.jsx'
 
 // Wrap routes that need login. Optional roles: <ProtectedRoute roles={['admin']} />
 export default function ProtectedRoute({ roles }) {
@@ -8,7 +9,7 @@ export default function ProtectedRoute({ roles }) {
   const location = useLocation()
 
   if (loading) {
-    return <p className="text-center text-slate-400 mt-20">Loading...</p>
+    return <PageSkeleton label="Loading" />
   }
 
   if (!user) {

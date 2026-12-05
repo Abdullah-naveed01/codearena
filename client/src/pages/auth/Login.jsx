@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import FormField from '../../components/common/FormField.jsx'
+import { LogIn, Lock, Mail } from 'lucide-react'
+import AuthLayout, { FormAlert } from '../../components/auth/AuthLayout.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import HudInput from '../../components/hud/HudInput.jsx'
 import useAuth from '../../hooks/useAuth.js'
 import { parseApiError } from '../../api/client.js'
 import { validateLogin } from '../../utils/validate.js'
@@ -51,60 +54,44 @@ export default function Login() {
   }
 
   return (
-    <div className="flex justify-center px-4 py-16">
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="w-full max-w-md bg-slate-800 rounded-xl p-8 shadow-lg space-y-5"
-      >
-        <h1 className="text-2xl font-bold text-white">Log in</h1>
+    <AuthLayout title="Log in" subtitle="Welcome back. Your next battle is waiting.">
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        {notice && !serverError && <FormAlert role="alert">{notice}</FormAlert>}
 
-        {notice && !serverError && (
-          <div role="alert" className="rounded-md bg-red-500/15 border border-red-500/40 px-3 py-2 text-sm text-red-300">
-            {notice}
-          </div>
-        )}
+        {serverError && <FormAlert role="alert">{serverError}</FormAlert>}
 
-        {serverError && (
-          <div className="rounded-md bg-red-500/15 border border-red-500/40 px-3 py-2 text-sm text-red-300">
-            {serverError}
-          </div>
-        )}
-
-        <FormField
+        <HudInput
           label="Email"
           name="email"
           type="email"
+          icon={Mail}
           autoComplete="email"
           value={form.email}
           onChange={handleChange}
           error={errors.email}
         />
-        <FormField
+        <HudInput
           label="Password"
           name="password"
           type="password"
+          icon={Lock}
           autoComplete="current-password"
           value={form.password}
           onChange={handleChange}
           error={errors.password}
         />
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 py-2 font-medium text-white"
-        >
-          {submitting ? 'Logging in...' : 'Log in'}
-        </button>
+        <GlowButton type="submit" size="lg" icon={LogIn} loading={submitting} loadingText="Logging in..." className="w-full">
+          Log in
+        </GlowButton>
 
-        <p className="text-sm text-slate-400 text-center">
+        <p className="text-center text-sm text-slate-400">
           No account yet?{' '}
-          <Link to="/signup" className="text-indigo-400 hover:underline">
+          <Link to="/signup" className="font-medium text-hud-cyan-soft hover:underline">
             Sign up
           </Link>
         </p>
       </form>
-    </div>
+    </AuthLayout>
   )
 }

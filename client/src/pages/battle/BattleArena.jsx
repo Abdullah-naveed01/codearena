@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Editor from '@monaco-editor/react'
-import '../../editor/monacoSetup.js'
+
 import { EDITOR_OPTIONS } from '../../editor/editorOptions.js'
 import useAuth from '../../hooks/useAuth.js'
 import useBattle from '../../hooks/useBattle.js'
@@ -14,6 +14,13 @@ import Leaderboard from '../../components/battle/Leaderboard.jsx'
 import ProblemPanel from '../../components/battle/ProblemPanel.jsx'
 import ResultPanel from '../../components/battle/ResultPanel.jsx'
 import useAntiCheat from '../../hooks/useAntiCheat.js'
+import { Code2, Play, RotateCcw, Send, ShieldCheck, Swords } from 'lucide-react'
+import { EDITOR_THEME } from '../../editor/monacoSetup.js'
+import Alert from '../../components/hud/Alert.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import HudSelect from '../../components/hud/HudSelect.jsx'
+import { EditorSkeleton, PageSkeleton } from '../../components/hud/Skeleton.jsx'
+import StatusBadge from '../../components/hud/StatusBadge.jsx'
 
 // The code in the editor is sent to the server this long after the player stops typing.
 // The server auto-submits it when time runs out, and gives it back if the player switches device.
@@ -149,9 +156,11 @@ export default function BattleArena() {
   const error = loadError || battleError
   if (error) {
     return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <p className="text-red-300 bg-red-500/15 border border-red-500/40 rounded-md px-4 py-3">{error}</p>
-        <Link to="/dashboard" className="inline-block mt-6 text-indigo-400 hover:underline">
+      <div className="mx-auto max-w-md px-4 py-20 text-center">
+        <Alert tone="danger" className="text-left">
+          {error}
+        </Alert>
+        <Link to="/dashboard" className="mt-6 inline-block text-hud-cyan-soft hover:underline">
           Back to dashboard
         </Link>
       </div>
@@ -159,7 +168,7 @@ export default function BattleArena() {
   }
 
   if (!room || !battle || language === null) {
-    return <p className="text-center text-slate-400 mt-20">Loading battle...</p>
+    return <PageSkeleton label="Loading battle" className="mx-auto max-w-6xl px-4 py-8" />
   }
 
   const timeUp = expired || battle.status !== 'live'
@@ -186,124 +195,128 @@ export default function BattleArena() {
   }
 
   return (
-    // Fill the screen below the 3.5rem navbar
-    <div className="flex flex-col h-[calc(100vh-3.5rem)]">
-      {/* Top bar: room, timer, language and actions */}
-      <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-2 bg-slate-800 border-b border-slate-700">
-        <div className="text-sm text-slate-400">
-          Room <span className="font-mono text-white">{room.code}</span>
-          <span
-            className="ml-3 rounded bg-slate-700 px-2 py-0.5 text-xs text-slate-300"
-            title="Switching tabs or windows and pasting code from outside the editor are recorded and shown to the host."
-          >
-            🛡 Anti-cheat on
+    // Fill the screen between the app top bar (3.5rem) and the status strip (1.75rem)
+    <div className="flex h-[calc(100dvh-5.25rem)] flex-col">
+      {/* HUD bar: room, anti-cheat, timer, language and actions */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hud-cyan/15 bg-hud-950/70 px-3 py-2 backdrop-blur sm:px-4">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
+          <span className="inline-flex items-center gap-1.5">
+            <Swords className="h-4 w-4 text-hud-cyan" aria-hidden="true" />
+            Room <span className="font-display tracking-widest text-white">{room.code}</span>
+          </span>
+          <span title="Switching tabs or windows and pasting code from outside the editor are recorded and shown to the host.">
+            <StatusBadge tone="green" pulse={false}>
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Anti-cheat on
+            </StatusBadge>
           </span>
         </div>
 
         <CountdownTimer endsAt={battle.endsAt} clockOffset={clockOffset} onExpire={handleExpire} />
 
-        <div className="flex items-center gap-2">
-          <select
+        <div className="flex flex-wrap items-center gap-2">
+          <HudSelect
             value={language}
             onChange={(e) => changeLanguage(e.target.value)}
             disabled={actionsDisabled}
             aria-label="Language"
-            className="rounded-md bg-slate-900 border border-slate-600 px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-36"
+            selectClassName="h-9"
           >
             {room.settings.languages.map((lang) => (
               <option key={lang} value={lang}>
                 {LANGUAGE_LABELS[lang]}
               </option>
             ))}
-          </select>
-          <button
-            onClick={resetCode}
-            disabled={actionsDisabled}
-            className="rounded-md border border-slate-600 hover:bg-slate-700 disabled:opacity-50 px-3 py-1.5 text-sm text-slate-300"
-          >
+          </HudSelect>
+          <GlowButton variant="ghost" size="sm" icon={RotateCcw} onClick={resetCode} disabled={actionsDisabled} className="border border-hud-cyan/15">
             Reset
-          </button>
-          <button
-            onClick={() => judge('run')}
-            disabled={actionsDisabled}
-            title="Run your code on the examples"
-            className="rounded-md bg-slate-600 hover:bg-slate-500 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-1.5 text-sm font-medium text-white"
-          >
+          </GlowButton>
+          <GlowButton variant="secondary" size="sm" icon={Play} onClick={() => judge('run')} disabled={actionsDisabled} title="Run your code on the examples">
             {judging === 'run' ? 'Running...' : 'Run'}
-          </button>
+          </GlowButton>
           <span
-            className={`text-sm tabular-nums ${attemptsLeft === 0 ? 'text-red-400' : attemptsLeft === 1 ? 'text-yellow-400' : 'text-slate-400'}`}
+            className={`rounded-md border px-2 py-1 font-display text-xs tabular-nums ${
+              attemptsLeft === 0
+                ? 'border-hud-red/40 text-red-300'
+                : attemptsLeft === 1
+                  ? 'border-hud-amber/40 text-amber-300'
+                  : 'border-hud-cyan/20 text-slate-300'
+            }`}
             title="Submit attempts left. Run does not use an attempt."
           >
-            Attempts left: {attemptsLeft}/{battle.maxAttempts}
+            <span className="font-sans">Attempts left:</span> {attemptsLeft}/{battle.maxAttempts}
           </span>
-          <button
+          <GlowButton
+            variant="success"
+            size="sm"
+            icon={Send}
             onClick={() => {
               const last = attemptsLeft === 1 ? 'This is your last attempt. Submit anyway?' : null
               if (!last || window.confirm(last)) judge('submit')
             }}
             disabled={actionsDisabled}
             title="Run your code on all tests, including hidden ones"
-            className="rounded-md bg-green-600 hover:bg-green-500 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-1.5 text-sm font-medium text-white"
           >
             {judging === 'submit' ? 'Judging...' : 'Submit'}
-          </button>
+          </GlowButton>
         </div>
       </div>
 
-      {banner && (
-        <div className="px-4 py-2 text-sm bg-yellow-500/15 border-b border-yellow-500/40 text-yellow-200">{banner}</div>
-      )}
+      {banner && <div className="border-b border-hud-amber/40 bg-hud-amber/10 px-4 py-2 text-sm text-amber-100">{banner}</div>}
       {warning && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-4 px-4 py-2 text-sm bg-red-500/15 border-b border-red-500/40 text-red-200"
-        >
+        <div role="alert" className="flex items-center justify-between gap-4 border-b border-hud-red/40 bg-hud-red/15 px-4 py-2 text-sm text-red-100">
           <span>
             <strong>Warning:</strong>{' '}
-            {warning.type === 'paste'
-              ? 'you pasted code from outside the editor.'
-              : 'you left the battle page.'}{' '}
-            This was recorded and your host can see it ({warning.count} suspicious{' '}
-            {warning.count === 1 ? 'event' : 'events'} so far).
+            {warning.type === 'paste' ? 'you pasted code from outside the editor.' : 'you left the battle page.'} This was recorded and your host
+            can see it ({warning.count} suspicious {warning.count === 1 ? 'event' : 'events'} so far).
           </span>
-          <button onClick={dismissWarning} className="shrink-0 rounded border border-red-400/50 px-2 py-0.5 hover:bg-red-500/20">
+          <button onClick={dismissWarning} className="shrink-0 rounded border border-red-300/50 px-2 py-0.5 hover:bg-hud-red/20">
             OK
           </button>
         </div>
       )}
 
-      {/* Problem | editor with the result panel under it | leaderboard (stacked on small screens) */}
-      <div className="flex flex-col lg:flex-row flex-1 min-h-0">
-        <div className={`h-2/5 lg:h-auto ${finished ? 'lg:w-2/5' : 'lg:w-1/3'} border-b lg:border-b-0 lg:border-r border-slate-700 bg-slate-800/50`}>
+      {/* Left: problem with the live leaderboard under it. Right: editor with the result panel under it. */}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div
+          className={`flex h-2/5 flex-col border-b border-hud-cyan/15 bg-hud-900/60 lg:h-auto lg:border-b-0 lg:border-r ${finished ? 'lg:w-2/5' : 'lg:w-[38%]'}`}
+        >
           {finished ? (
             <FinishedPanel solved={solved} me={me} battle={battle} meId={user.id} />
           ) : (
-            <ProblemPanel problem={problem} />
+            <>
+              <div className="min-h-0 flex-1">
+                <ProblemPanel problem={problem} />
+              </div>
+              <div className="h-32 shrink-0 border-t border-hud-cyan/15 bg-hud-950/40 lg:h-[34%]">
+                <Leaderboard leaderboard={battle.leaderboard} meId={user.id} maxAttempts={battle.maxAttempts} />
+              </div>
+            </>
           )}
         </div>
-        <div className="flex flex-col flex-1 min-h-0 min-w-0">
-          <div className="flex-1 min-h-0">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex items-center gap-2 border-b border-hud-cyan/10 bg-hud-950/80 px-4 py-1.5 text-xs text-slate-400">
+            <Code2 className="h-3.5 w-3.5 text-hud-cyan" aria-hidden="true" />
+            <span className="font-mono">{LANGUAGE_LABELS[language]}</span>
+            {locked && <span className="ml-auto text-amber-300">Read-only</span>}
+          </div>
+          <div className="min-h-0 flex-1 bg-[#060e1f]">
             <Editor
               height="100%"
-              theme="vs-dark"
+              theme={EDITOR_THEME}
               language={language}
               value={code}
               onChange={changeCode}
               onMount={setEditor}
               options={{ ...EDITOR_OPTIONS, readOnly: locked }}
-              loading={<p className="text-slate-400">Loading editor...</p>}
+              loading={<EditorSkeleton />}
             />
           </div>
-          <div className="h-64 shrink-0 border-t border-slate-700 bg-slate-800">
+          <div className="h-64 shrink-0 border-t border-hud-cyan/15 bg-hud-900/80">
             <ResultPanel judging={judging} result={result} />
           </div>
         </div>
-        {!finished && (
-          <div className="h-48 lg:h-auto lg:w-64 shrink-0 border-t lg:border-t-0 lg:border-l border-slate-700 bg-slate-800/50">
-            <Leaderboard leaderboard={battle.leaderboard} meId={user.id} maxAttempts={battle.maxAttempts} />
-          </div>
-        )}
       </div>
     </div>
   )
@@ -312,34 +325,32 @@ export default function BattleArena() {
 // Shown instead of the problem once the player is done: solved, or out of attempts
 function FinishedPanel({ solved, me, battle, meId }) {
   return (
-    <div className="h-full flex flex-col">
+    <div className="flex h-full flex-col">
       <div
         className={`m-4 rounded-lg border px-5 py-4 ${
-          solved ? 'bg-green-500/10 border-green-500/40' : 'bg-orange-500/10 border-orange-500/40'
+          solved ? 'border-hud-green/50 bg-hud-green/10 shadow-[0_0_24px_rgb(52_211_153/0.2)]' : 'border-orange-400/50 bg-orange-500/10'
         }`}
       >
         {solved ? (
           <>
-            <p className="text-xl font-bold text-green-300">Solved! Waiting for other players...</p>
-            <p className="text-sm text-slate-400 mt-1">
-              You passed all {me?.total} tests. The results open when the battle ends.
-            </p>
+            <p className="font-display text-xl font-bold tracking-wide text-emerald-300">Solved! Waiting for other players...</p>
+            <p className="mt-1 text-sm text-slate-300">You passed all {me?.total} tests. The results open when the battle ends.</p>
           </>
         ) : (
           <>
-            <p className="text-xl font-bold text-orange-300">No attempts left</p>
-            <p className="text-slate-300 mt-1">
+            <p className="font-display text-xl font-bold tracking-wide text-orange-300">No attempts left</p>
+            <p className="mt-1 text-slate-200">
               Your best result:{' '}
-              <span className="font-semibold text-white">
+              <span className="font-display font-semibold text-white">
                 {me?.passed}/{me?.total}
               </span>{' '}
               tests passed
             </p>
-            <p className="text-sm text-slate-400 mt-1">The results open when the battle ends.</p>
+            <p className="mt-1 text-sm text-slate-400">The results open when the battle ends.</p>
           </>
         )}
       </div>
-      <div className="flex-1 min-h-0 border-t border-slate-700">
+      <div className="min-h-0 flex-1 border-t border-hud-cyan/15">
         <Leaderboard leaderboard={battle.leaderboard} meId={meId} maxAttempts={battle.maxAttempts} large />
       </div>
     </div>

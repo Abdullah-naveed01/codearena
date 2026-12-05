@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
-import Navbar from './components/common/Navbar.jsx'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import AppShell from './components/shell/AppShell.jsx'
+import { PageSkeleton } from './components/hud/Skeleton.jsx'
 import ProtectedRoute from './components/common/ProtectedRoute.jsx'
 import Home from './pages/Home.jsx'
 import Login from './pages/auth/Login.jsx'
@@ -27,10 +28,13 @@ const ClassAnalytics = lazy(() => import('./pages/host/ClassAnalytics.jsx'))
 // The admin panel (M12) has a chart too, and only admins ever open it
 const AdminPanel = lazy(() => import('./pages/admin/AdminPanel.jsx'))
 
+// HUD pages with their own header (landing, login, signup): no app shell (sidebar / top bar) there
+const FULL_SCREEN_PAGES = ['/', '/login', '/signup']
+
 export default function App() {
-  return (
-    <div className="min-h-screen bg-slate-900 text-white">
-      <Navbar />
+  const { pathname } = useLocation()
+  const fullScreen = FULL_SCREEN_PAGES.includes(pathname)
+  const routes = (
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
@@ -47,7 +51,7 @@ export default function App() {
           <Route
             path="/practice/:problemId"
             element={
-              <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading practice...</p>}>
+              <Suspense fallback={<PageSkeleton label="Loading practice" />}>
                 <PracticeArena />
               </Suspense>
             }
@@ -55,7 +59,7 @@ export default function App() {
           <Route
             path="/profile/:userId"
             element={
-              <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading profile...</p>}>
+              <Suspense fallback={<PageSkeleton label="Loading profile" />}>
                 <Profile />
               </Suspense>
             }
@@ -68,7 +72,7 @@ export default function App() {
           <Route
             path="/rooms/:code/battle"
             element={
-              <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading battle...</p>}>
+              <Suspense fallback={<PageSkeleton label="Loading battle" />}>
                 <BattleArena />
               </Suspense>
             }
@@ -83,7 +87,7 @@ export default function App() {
           <Route
             path="/analytics"
             element={
-              <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading analytics...</p>}>
+              <Suspense fallback={<PageSkeleton label="Loading analytics" />}>
                 <ClassAnalytics />
               </Suspense>
             }
@@ -95,7 +99,7 @@ export default function App() {
           <Route
             path="/admin"
             element={
-              <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading admin panel...</p>}>
+              <Suspense fallback={<PageSkeleton label="Loading admin panel" />}>
                 <AdminPanel />
               </Suspense>
             }
@@ -104,6 +108,9 @@ export default function App() {
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </div>
   )
+
+  // Logged-in pages get the HUD app shell (sidebar, top bar, status strip)
+  if (fullScreen) return <div className="min-h-screen bg-hud-950 text-white">{routes}</div>
+  return <AppShell>{routes}</AppShell>
 }

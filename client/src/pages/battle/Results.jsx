@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
 import api, { parseApiError } from '../../api/client.js'
-import { VERDICTS } from '../../constants/verdicts.js'
 import { formatDuration, formatRatingChange, ratingChangeColor } from '../../utils/format.js'
 import ExportButtons from '../../components/battle/ExportButtons.jsx'
 import SuspiciousBadge from '../../components/battle/SuspiciousBadge.jsx'
@@ -13,6 +12,14 @@ import useBattleReviews from '../../hooks/useBattleReviews.js'
 import ReviewModal from '../../components/review/ReviewModal.jsx'
 import ReviewCell from '../../components/review/ReviewCell.jsx'
 import { reviewState } from '../../components/review/reviewState.js'
+import { ArrowLeft, Clock, Flag, Trophy, Users } from 'lucide-react'
+import Alert from '../../components/hud/Alert.jsx'
+import { VerdictBadge } from '../../components/hud/Badges.jsx'
+import EmptyState from '../../components/hud/EmptyState.jsx'
+import GlassPanel from '../../components/hud/GlassPanel.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import RankMedal from '../../components/hud/RankMedal.jsx'
+import { PageSkeleton } from '../../components/hud/Skeleton.jsx'
 
 const END_REASONS = {
   time_up: 'time ran out',
@@ -20,7 +27,6 @@ const END_REASONS = {
   all_finished: 'every player finished',
 }
 
-const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' }
 
 // Final ranks, tests passed, time taken, best verdict and rating change for everyone
 export default function Results() {
@@ -54,29 +60,36 @@ export default function Results() {
 
   if (error) {
     return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center">
-        <p className="text-red-300 bg-red-500/15 border border-red-500/40 rounded-md px-4 py-3">{error}</p>
-        <Link to={homePath(user)} className="inline-block mt-6 text-indigo-400 hover:underline">
+      <div className="mx-auto max-w-md px-4 py-20 text-center">
+        <Alert tone="danger" className="text-left">
+          {error}
+        </Alert>
+        <Link to={homePath(user)} className="mt-6 inline-block text-hud-cyan-soft hover:underline">
           {isAdmin(user) ? 'Back to the admin panel' : 'Back to dashboard'}
         </Link>
       </div>
     )
   }
   if (!battle) {
-    return <p className="text-center text-slate-400 mt-20">Loading results...</p>
+    return <PageSkeleton label="Loading results" />
   }
   if (battle.status !== 'ended') {
     // The host and admins (read-only, M12) watch from the host view
     const isHost = battle.hostId === user.id || user.role === 'admin'
     return (
-      <div className="max-w-md mx-auto px-4 py-20 text-center space-y-4">
-        <p className="text-slate-300">This battle is still running, so there are no results yet.</p>
-        <Link
-          to={`/rooms/${roomCode}/${isHost ? 'host' : 'battle'}`}
-          className="inline-block text-indigo-400 hover:underline"
-        >
-          Back to the battle
-        </Link>
+      <div className="mx-auto max-w-md px-4 py-20">
+        <GlassPanel>
+          <EmptyState
+            icon={Clock}
+            title="Battle still running"
+            text="This battle is still running, so there are no results yet."
+            action={
+              <Link to={`/rooms/${roomCode}/${isHost ? 'host' : 'battle'}`} className="text-hud-cyan-soft hover:underline">
+                Back to the battle
+              </Link>
+            }
+          />
+        </GlassPanel>
       </div>
     )
   }
@@ -102,101 +115,105 @@ export default function Results() {
   const canExport = battle.hostId === user.id || user.role === 'admin'
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10 space-y-6">
-      {exportError && (
-        <p className="rounded-md bg-red-500/15 border border-red-500/40 px-4 py-3 text-red-300">{exportError}</p>
-      )}
-      <div className="bg-slate-800 rounded-xl p-6 shadow-lg flex flex-wrap items-center justify-between gap-6">
-        <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Results · Room {battle.code}</p>
-          <h1 className="text-2xl font-bold text-white">{battle.problem.title}</h1>
-          <p className="text-sm text-slate-400 mt-1">
-            {battle.leaderboard.length} players ·{' '}
-            {END_REASONS[battle.endReason] ?? 'time ran out'} · lasted{' '}
-            {formatDuration(new Date(battle.endsAt) - new Date(battle.startedAt))}
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
+      {exportError && <Alert tone="danger">{exportError}</Alert>}
+
+      <GlassPanel glow className="flex flex-wrap items-center justify-between gap-6 p-6">
+        <div className="min-w-0">
+          <p className="hud-label flex items-center gap-1.5 !text-hud-cyan-soft">
+            <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+            Results · Room {battle.code}
+          </p>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-wide text-white">{battle.problem.title}</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-400">
+            <span className="inline-flex items-center gap-1">
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              {battle.leaderboard.length} players
+            </span>
+            <span>· {END_REASONS[battle.endReason] ?? 'time ran out'}</span>
+            <span className="inline-flex items-center gap-1">
+              · <Clock className="h-3.5 w-3.5" aria-hidden="true" /> lasted{' '}
+              <span className="font-mono text-slate-200">{formatDuration(new Date(battle.endsAt) - new Date(battle.startedAt))}</span>
+            </span>
           </p>
         </div>
 
         {me && (
-          <div className="flex gap-4">
-            <div className="rounded-lg bg-slate-900 px-5 py-3 text-center">
-              <p className="text-xs uppercase tracking-wide text-slate-500">Your rank</p>
-              <p className="text-2xl font-bold text-white">
-                {MEDALS[me.rank] ?? ''} #{me.rank}
-                <span className="text-sm font-normal text-slate-400"> of {battle.leaderboard.length}</span>
-              </p>
+          <div className="flex flex-wrap gap-4">
+            <div className="flex items-center gap-3 rounded-lg border border-hud-cyan/15 bg-hud-950/60 px-5 py-3">
+              <RankMedal rank={me.rank} size="lg" />
+              <div>
+                <p className="hud-label">Your rank</p>
+                <p className="font-display text-2xl font-bold text-white">
+                  #{me.rank}
+                  <span className="font-sans text-sm font-normal text-slate-400"> of {battle.leaderboard.length}</span>
+                </p>
+              </div>
             </div>
-            <div className="rounded-lg bg-slate-900 px-5 py-3 text-center">
-              <p className="text-xs uppercase tracking-wide text-slate-500">Rating</p>
-              <p className="text-2xl font-bold text-indigo-400">
-                {me.ratingAfter}{' '}
-                <span className={`text-base ${ratingChangeColor(me.ratingChange)}`}>
-                  {formatRatingChange(me.ratingChange)}
-                </span>
+            <div className="rounded-lg border border-hud-cyan/15 bg-hud-950/60 px-5 py-3">
+              <p className="hud-label">Rating</p>
+              <p className="font-display text-2xl font-bold text-hud-cyan-soft">
+                {me.ratingAfter} <span className={`text-base ${ratingChangeColor(me.ratingChange)}`}>{formatRatingChange(me.ratingChange)}</span>
               </p>
             </div>
           </div>
         )}
         {canExport && <ExportButtons roomCode={roomCode} onError={setExportError} />}
-      </div>
+      </GlassPanel>
 
-      <div className="bg-slate-800 rounded-xl shadow-lg overflow-x-auto">
-        <table className="w-full text-sm">
+      <GlassPanel className="overflow-x-auto">
+        <table className="hud-table">
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-700">
-              <th className="px-4 py-3">Rank</th>
-              <th className="px-4 py-3">Player</th>
-              <th className="px-4 py-3">Tests passed</th>
-              <th className="px-4 py-3">Time taken</th>
-              <th className="px-4 py-3">Best verdict</th>
-              <th className="px-4 py-3">Attempts</th>
-              <th className="px-4 py-3">Rating</th>
-              {canReview && (
-                <th className="px-4 py-3" title="Tab switches, leaving the window and pastes from outside the editor">
-                  Suspicious
-                </th>
-              )}
-              <th className="px-4 py-3">AI Review</th>
+            <tr>
+              <th>Rank</th>
+              <th>Player</th>
+              <th>Tests passed</th>
+              <th>Time taken</th>
+              <th>Best verdict</th>
+              <th>Attempts</th>
+              <th>Rating</th>
+              {canReview && <th title="Tab switches, leaving the window and pastes from outside the editor">Suspicious</th>}
+              <th>AI Review</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-700/60">
+          <tbody>
             {battle.leaderboard.map((p) => (
-              <tr key={p.userId} className={p.userId === user.id ? 'bg-indigo-500/10' : ''}>
-                <td className="px-4 py-3 font-semibold text-white">
-                  {MEDALS[p.rank] ?? ''} #{p.rank}
+              <tr key={p.userId} className={p.userId === user.id ? '!bg-hud-cyan/[0.08] shadow-[inset_3px_0_0_var(--color-hud-cyan)]' : ''}>
+                <td>
+                  <RankMedal rank={p.rank} size="sm" />
                 </td>
-                <td className="px-4 py-3 text-white">
-                  <Link to={`/profile/${p.userId}`} className="hover:text-indigo-300 hover:underline">
+                <td className="text-white">
+                  <Link to={`/profile/${p.userId}`} className="hover:text-hud-cyan-soft hover:underline">
                     {p.name}
                   </Link>
                   {p.userId === user.id && <span className="text-slate-400"> (you)</span>}
                 </td>
-                <td className="px-4 py-3 text-white tabular-nums">
+                <td className="font-display text-white tabular-nums">
                   {p.passed}/{p.total}
                 </td>
-                <td className="px-4 py-3 text-slate-300 tabular-nums">{formatDuration(p.timeTakenMs)}</td>
-                <td className={`px-4 py-3 ${VERDICTS[p.bestVerdict]?.color ?? 'text-slate-500'}`}>
-                  {VERDICTS[p.bestVerdict]?.label ?? 'No submission'}
+                <td className="font-mono text-slate-300 tabular-nums">{formatDuration(p.timeTakenMs)}</td>
+                <td>
+                  {p.bestVerdict ? <VerdictBadge verdict={p.bestVerdict} /> : <span className="text-slate-400">No submission</span>}
                   {/* The battle ended before the judge answered for their final code (no attempt was used) */}
                   {p.notJudged && (
-                    <span className="block text-xs text-yellow-300" title="Their last code could not be judged before the battle closed. No attempt was used for it.">
+                    <span className="mt-1 block text-xs text-amber-300" title="Their last code could not be judged before the battle closed. No attempt was used for it.">
                       Not judged (judge unavailable)
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-slate-300 tabular-nums">
+                <td className="font-mono text-slate-300 tabular-nums">
                   {p.attempts}/{battle.maxAttempts}
                 </td>
-                <td className="px-4 py-3 tabular-nums">
-                  <span className="text-slate-300">{p.ratingAfter}</span>{' '}
-                  <span className={ratingChangeColor(p.ratingChange)}>({formatRatingChange(p.ratingChange)})</span>
+                <td className="whitespace-nowrap tabular-nums">
+                  <span className="font-display text-slate-200">{p.ratingAfter}</span>{' '}
+                  <span className={`font-semibold ${ratingChangeColor(p.ratingChange)}`}>({formatRatingChange(p.ratingChange)})</span>
                 </td>
                 {canReview && (
-                  <td className="px-4 py-3">
+                  <td>
                     <SuspiciousBadge counts={integrity.report?.counts[p.userId]} />
                   </td>
                 )}
-                <td className="px-4 py-3 whitespace-nowrap">
+                <td className="whitespace-nowrap">
                   {canSeeReview(p) ? (
                     <ReviewCell
                       state={aiReviews.loaded ? stateOf(p) : 'loading'}
@@ -205,22 +222,22 @@ export default function Results() {
                       retrying={retrying}
                     />
                   ) : (
-                    <span className="text-slate-600">—</span>
+                    <span className="text-slate-500">—</span>
                   )}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {battle.leaderboard.length === 0 && <p className="p-6 text-slate-400 text-sm">No players finished this battle.</p>}
-      </div>
+        {battle.leaderboard.length === 0 && <EmptyState icon={Trophy} title="No players finished this battle." className="py-10" />}
+      </GlassPanel>
 
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-slate-400">
         Each player's best submission counts. Ranking: most tests passed first; ties go to whoever reached that score first. Time taken is from the start of
         the battle to the best submission.
       </p>
 
-      {reviewError && <p className="rounded-md bg-red-500/15 border border-red-500/40 px-4 py-3 text-red-300">{reviewError}</p>}
+      {reviewError && <Alert tone="danger">{reviewError}</Alert>}
 
       {openPlayer && (
         <ReviewModal
@@ -234,18 +251,12 @@ export default function Results() {
       )}
 
       {canReview && (
-        <IntegrityPanel
-          report={integrity.report}
-          error={integrity.error}
-          startedAt={battle.startedAt}
-          ended
-          isAdmin={user.role === 'admin'}
-        />
+        <IntegrityPanel report={integrity.report} error={integrity.error} startedAt={battle.startedAt} ended isAdmin={user.role === 'admin'} />
       )}
 
-      <Link to={homePath(user)} className="inline-block rounded-md bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-medium text-white">
+      <GlowButton to={homePath(user)} icon={ArrowLeft}>
         {isAdmin(user) ? 'Back to Admin Panel' : 'Back to Dashboard'}
-      </Link>
+      </GlowButton>
     </div>
   )
 }

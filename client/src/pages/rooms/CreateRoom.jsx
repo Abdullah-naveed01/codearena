@@ -3,6 +3,19 @@ import { useNavigate } from 'react-router-dom'
 import FormField from '../../components/common/FormField.jsx'
 import api, { parseApiError } from '../../api/client.js'
 import { DIFFICULTIES, LANGUAGES, PROBLEM_SOURCES } from '../../constants/rooms.js'
+import { Check, PlusCircle, Sparkles, Database } from 'lucide-react'
+import Alert from '../../components/hud/Alert.jsx'
+import GlassPanel from '../../components/hud/GlassPanel.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import PageHeader from '../../components/hud/PageHeader.jsx'
+
+// A selectable HUD option tile (radio or checkbox label)
+const optionClass = (on) =>
+  `cursor-pointer rounded-lg border px-3 py-2.5 text-sm transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-hud-cyan/70 ${
+    on ? 'border-hud-cyan bg-hud-cyan/10 text-white shadow-glow-sm' : 'border-hud-cyan/15 bg-hud-950/40 text-slate-300 hover:border-hud-cyan/40'
+  }`
+const DIFFICULTY_DOT = { easy: 'bg-hud-green', medium: 'bg-hud-amber', hard: 'bg-hud-red' }
+const SOURCE_ICON = { bank: Database, ai: Sparkles }
 
 function validate(form) {
   const errors = {}
@@ -81,19 +94,10 @@ export default function CreateRoom() {
   }
 
   return (
-    <div className="flex justify-center px-4 py-12">
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="w-full max-w-lg bg-slate-800 rounded-xl p-8 shadow-lg space-y-5"
-      >
-        <h1 className="text-2xl font-bold text-white">Create a room</h1>
-
-        {serverError && (
-          <div className="rounded-md bg-red-500/15 border border-red-500/40 px-3 py-2 text-sm text-red-300">
-            {serverError}
-          </div>
-        )}
+    <div className="mx-auto max-w-2xl px-4 py-8">
+      <PageHeader icon={PlusCircle} title="Create a room" subtitle="Pick the settings, then share the room code with your players." />
+      <GlassPanel as="form" onSubmit={handleSubmit} noValidate glow className="space-y-6 p-6 sm:p-8">
+        {serverError && <Alert tone="danger">{serverError}</Alert>}
 
         <FormField
           label="Topic (optional)"
@@ -104,18 +108,11 @@ export default function CreateRoom() {
           error={errors.topic}
         />
 
-        <div>
-          <span className="block text-sm font-medium text-slate-300 mb-1">Difficulty</span>
-          <div className="flex gap-2">
+        <fieldset>
+          <legend className="hud-label mb-2 block !text-slate-300">Difficulty</legend>
+          <div className="grid grid-cols-3 gap-2">
             {DIFFICULTIES.map((d) => (
-              <label
-                key={d.value}
-                className={`flex-1 cursor-pointer rounded-md border px-3 py-2 text-center text-sm font-medium ${
-                  form.difficulty === d.value
-                    ? 'border-indigo-500 bg-indigo-500/10 text-white'
-                    : 'border-slate-600 text-slate-300'
-                }`}
-              >
+              <label key={d.value} className={`${optionClass(form.difficulty === d.value)} flex items-center justify-center gap-2 font-medium`}>
                 <input
                   type="radio"
                   name="difficulty"
@@ -124,118 +121,106 @@ export default function CreateRoom() {
                   onChange={handleChange}
                   className="sr-only"
                 />
+                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${DIFFICULTY_DOT[d.value]}`} />
                 {d.label}
               </label>
             ))}
           </div>
-        </div>
+        </fieldset>
 
-        <div>
-          <span className="block text-sm font-medium text-slate-300 mb-1">Problem source</span>
+        <fieldset>
+          <legend className="hud-label mb-2 block !text-slate-300">Problem source</legend>
           <div className="grid gap-2 sm:grid-cols-2">
-            {PROBLEM_SOURCES.map((s) => (
-              <label
-                key={s.value}
-                className={`cursor-pointer rounded-md border px-3 py-2 text-sm ${
-                  form.problemSource === s.value
-                    ? 'border-indigo-500 bg-indigo-500/10 text-white'
-                    : 'border-slate-600 text-slate-300'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="problemSource"
-                  value={s.value}
-                  checked={form.problemSource === s.value}
-                  onChange={handleChange}
-                  className="sr-only"
-                />
-                <span className="block font-medium">{s.label}</span>
-                <span className="block text-xs text-slate-400">{s.hint}</span>
-              </label>
-            ))}
+            {PROBLEM_SOURCES.map((s) => {
+              const Icon = SOURCE_ICON[s.value] ?? Database
+              return (
+                <label key={s.value} className={`${optionClass(form.problemSource === s.value)} flex gap-3`}>
+                  <input
+                    type="radio"
+                    name="problemSource"
+                    value={s.value}
+                    checked={form.problemSource === s.value}
+                    onChange={handleChange}
+                    className="sr-only"
+                  />
+                  <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${form.problemSource === s.value ? 'text-hud-cyan' : 'text-slate-400'}`} aria-hidden="true" />
+                  <span>
+                    <span className="block font-medium">{s.label}</span>
+                    <span className="mt-0.5 block text-xs text-slate-400">{s.hint}</span>
+                  </span>
+                </label>
+              )
+            })}
           </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <FormField
-            label="Time limit (minutes)"
-            name="timeLimit"
-            type="number"
-            min={5}
-            max={120}
-            value={form.timeLimit}
-            onChange={handleChange}
-            error={errors.timeLimit}
-          />
-          <FormField
-            label="Max players"
-            name="maxPlayers"
-            type="number"
-            min={2}
-            max={50}
-            value={form.maxPlayers}
-            onChange={handleChange}
-            error={errors.maxPlayers}
-          />
-          <FormField
-            label="Max attempts"
-            name="maxAttempts"
-            type="number"
-            min={1}
-            max={10}
-            value={form.maxAttempts}
-            onChange={handleChange}
-            error={errors.maxAttempts}
-          />
-        </div>
-        <p className="-mt-3 text-xs text-slate-500">
-          Max attempts: how many times each player can press Submit. Run is unlimited.
-        </p>
+        </fieldset>
 
         <div>
-          <span className="block text-sm font-medium text-slate-300 mb-1">Allowed languages</span>
-          <div className="flex gap-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <FormField
+              label="Time limit (minutes)"
+              name="timeLimit"
+              type="number"
+              min={5}
+              max={120}
+              value={form.timeLimit}
+              onChange={handleChange}
+              error={errors.timeLimit}
+            />
+            <FormField
+              label="Max players"
+              name="maxPlayers"
+              type="number"
+              min={2}
+              max={50}
+              value={form.maxPlayers}
+              onChange={handleChange}
+              error={errors.maxPlayers}
+            />
+            <FormField
+              label="Max attempts"
+              name="maxAttempts"
+              type="number"
+              min={1}
+              max={10}
+              value={form.maxAttempts}
+              onChange={handleChange}
+              error={errors.maxAttempts}
+            />
+          </div>
+          <p className="mt-2 text-xs text-slate-400">Max attempts: how many times each player can press Submit. Run is unlimited.</p>
+        </div>
+
+        <fieldset>
+          <legend className="hud-label mb-2 block !text-slate-300">Allowed languages</legend>
+          <div className="grid grid-cols-3 gap-2">
             {LANGUAGES.map((l) => {
               const on = form.languages.includes(l.value)
               return (
-                <label
-                  key={l.value}
-                  className={`flex-1 cursor-pointer rounded-md border px-3 py-2 text-center text-sm font-medium ${
-                    on ? 'border-indigo-500 bg-indigo-500/10 text-white' : 'border-slate-600 text-slate-400'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={on}
-                    onChange={() => toggleLanguage(l.value)}
-                    className="sr-only"
-                  />
+                <label key={l.value} className={`${optionClass(on)} flex items-center justify-center gap-2 font-medium`}>
+                  <input type="checkbox" checked={on} onChange={() => toggleLanguage(l.value)} className="sr-only" />
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-4 w-4 items-center justify-center rounded border ${on ? 'border-hud-cyan bg-hud-cyan text-hud-950' : 'border-slate-500'}`}
+                  >
+                    {on && <Check className="h-3 w-3" strokeWidth={3} />}
+                  </span>
                   {l.label}
                 </label>
               )
             })}
           </div>
-          {errors.languages && <p className="mt-1 text-sm text-red-400">{errors.languages}</p>}
-        </div>
+          {errors.languages && <p className="mt-1.5 text-sm text-red-300">{errors.languages}</p>}
+        </fieldset>
 
-        <div className="flex gap-3 pt-2">
-          <button
-            type="button"
-            onClick={() => navigate('/dashboard')}
-            className="flex-1 rounded-md border border-slate-600 hover:bg-slate-700 py-2 font-medium text-slate-300"
-          >
+        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row">
+          <GlowButton variant="secondary" size="lg" onClick={() => navigate('/dashboard')} className="flex-1">
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="flex-1 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 py-2 font-medium text-white"
-          >
-            {submitting ? 'Creating...' : 'Create Room'}
-          </button>
+          </GlowButton>
+          <GlowButton type="submit" size="lg" icon={PlusCircle} loading={submitting} loadingText="Creating..." className="flex-1">
+            Create Room
+          </GlowButton>
         </div>
-      </form>
+      </GlassPanel>
     </div>
   )
 }

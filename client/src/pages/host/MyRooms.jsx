@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BarChart3, ChevronLeft, ChevronRight, DoorOpen, Plus, Radio } from 'lucide-react'
 import api, { parseApiError } from '../../api/client.js'
-import { DIFFICULTY_STYLES } from '../../constants/rooms.js'
+import Alert from '../../components/hud/Alert.jsx'
+import { DifficultyBadge, Pill } from '../../components/hud/Badges.jsx'
+import EmptyState from '../../components/hud/EmptyState.jsx'
+import GlassPanel from '../../components/hud/GlassPanel.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import PageHeader from '../../components/hud/PageHeader.jsx'
+import { SkeletonRows } from '../../components/hud/Skeleton.jsx'
 
 const STATUS_BADGES = {
-  live: { label: 'Live', className: 'bg-green-500/15 text-green-300' },
-  finishing: { label: 'Finishing', className: 'bg-yellow-500/15 text-yellow-300' },
-  ended: { label: 'Ended', className: 'bg-slate-700 text-slate-300' },
+  live: { label: 'Live', tone: 'green' },
+  finishing: { label: 'Finishing', tone: 'amber' },
+  ended: { label: 'Ended', tone: 'muted' },
 }
 
 function Winner({ battle }) {
@@ -17,7 +24,7 @@ function Winner({ battle }) {
       {battle.winners.map((w, i) => (
         <span key={w.id}>
           {i > 0 && ', '}
-          <Link to={`/profile/${w.id}`} className="text-white hover:text-indigo-300 hover:underline">
+          <Link to={`/profile/${w.id}`} className="font-medium text-amber-200 hover:text-hud-cyan-soft hover:underline">
             {w.name}
           </Link>
         </span>
@@ -45,109 +52,113 @@ export default function MyRooms() {
   }, [page])
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-white">My Rooms</h1>
-          <p className="text-sm text-slate-400">
-            Every battle you have hosted{data ? ` (${data.total})` : ''}. Open one to see its full results or download them.
-          </p>
-        </div>
-        <div className="flex gap-3">
-          <Link to="/analytics" className="rounded-md border border-slate-600 px-4 py-2 text-sm text-slate-200 hover:bg-slate-700">
-            Class analytics
-          </Link>
-          <Link to="/rooms/new" className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500">
-            Create Room
-          </Link>
-        </div>
-      </div>
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:py-10">
+      <PageHeader
+        icon={DoorOpen}
+        eyebrow="Host console"
+        title="My Rooms"
+        className=""
+        subtitle={<>Every battle you have hosted{data ? ` (${data.total})` : ''}. Open one to see its full results or download them.</>}
+        actions={
+          <>
+            <GlowButton to="/analytics" variant="secondary" size="sm" icon={BarChart3}>
+              Class analytics
+            </GlowButton>
+            <GlowButton to="/rooms/new" size="sm" icon={Plus}>
+              Create Room
+            </GlowButton>
+          </>
+        }
+      />
 
-      {error && <p className="rounded-md border border-red-500/40 bg-red-500/15 px-4 py-3 text-red-300">{error}</p>}
-      {!data && !error && <p className="text-slate-400">Loading your battles...</p>}
+      {error && <Alert tone="danger">{error}</Alert>}
+      {!data && !error && (
+        <GlassPanel className="rounded-xl p-6" role="status">
+          <span className="sr-only">Loading your battles...</span>
+          <SkeletonRows rows={6} />
+        </GlassPanel>
+      )}
 
       {data && data.total === 0 && (
-        <div className="rounded-xl bg-slate-800 p-8 text-center shadow-lg">
-          <p className="text-slate-300">You have not hosted a battle yet.</p>
-          <p className="mt-1 text-sm text-slate-400">Create a room, share the code, and start a battle: it will appear here.</p>
-        </div>
+        <GlassPanel className="rounded-xl p-8">
+          <EmptyState
+            icon={DoorOpen}
+            title="You have not hosted a battle yet."
+            text="Create a room, share the code, and start a battle: it will appear here."
+          />
+        </GlassPanel>
       )}
 
       {data && data.total > 0 && (
-        <div className="overflow-x-auto rounded-xl bg-slate-800 shadow-lg">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-slate-700 text-left text-xs uppercase tracking-wide text-slate-500">
-                <th className="px-4 py-3">Date</th>
-                <th className="px-4 py-3">Room</th>
-                <th className="px-4 py-3">Problem</th>
-                <th className="px-4 py-3">Players</th>
-                <th className="px-4 py-3">Winner</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-700/60">
-              {data.battles.map((b) => {
-                const running = b.status !== 'ended'
-                return (
-                  <tr key={b.code}>
-                    <td className="whitespace-nowrap px-4 py-3 text-slate-300">
-                      {new Date(b.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-slate-300">{b.code}</td>
-                    <td className="px-4 py-3">
-                      <p className="text-white">{b.problem.title}</p>
-                      <p className="text-xs text-slate-400">
-                        <span className={`capitalize ${DIFFICULTY_STYLES[b.problem.difficulty]}`}>{b.problem.difficulty}</span> · {b.problem.topic}
-                      </p>
-                    </td>
-                    <td className="px-4 py-3 tabular-nums text-slate-300">
-                      {b.players}
-                      <span className="text-xs text-slate-500"> ({b.solved} solved)</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <Winner battle={b} />
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className={`rounded px-2 py-0.5 text-xs ${STATUS_BADGES[b.status].className}`}>{STATUS_BADGES[b.status].label}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <Link
-                        to={`/rooms/${b.code}/${running ? 'host' : 'results'}`}
-                        className="whitespace-nowrap rounded-md border border-slate-600 px-3 py-1 text-slate-200 hover:bg-slate-700"
-                      >
-                        {running ? 'Open host view' : 'Results'}
-                      </Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+        <GlassPanel className="overflow-hidden rounded-xl">
+          <div className="overflow-x-auto">
+            <table className="hud-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Room</th>
+                  <th>Problem</th>
+                  <th>Players</th>
+                  <th>Winner</th>
+                  <th>Status</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {data.battles.map((b) => {
+                  const running = b.status !== 'ended'
+                  const status = STATUS_BADGES[b.status]
+                  return (
+                    <tr key={b.code}>
+                      <td className="whitespace-nowrap text-slate-300">
+                        {new Date(b.startedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                      </td>
+                      <td className="font-mono tracking-widest text-hud-cyan-soft">{b.code}</td>
+                      <td className="min-w-48">
+                        <p className="font-medium text-white">{b.problem.title}</p>
+                        <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+                          <DifficultyBadge difficulty={b.problem.difficulty} /> {b.problem.topic}
+                        </p>
+                      </td>
+                      <td className="whitespace-nowrap tabular-nums text-slate-300">
+                        <span className="font-display text-white">{b.players}</span>
+                        <span className="text-xs text-slate-500"> ({b.solved} solved)</span>
+                      </td>
+                      <td className="min-w-40">
+                        <Winner battle={b} />
+                      </td>
+                      <td>
+                        <Pill tone={status.tone}>
+                          {b.status === 'live' && <Radio className="h-3 w-3 animate-pulse motion-reduce:animate-none" aria-hidden="true" />}
+                          {status.label}
+                        </Pill>
+                      </td>
+                      <td className="text-right">
+                        <GlowButton to={`/rooms/${b.code}/${running ? 'host' : 'results'}`} variant={running ? 'primary' : 'secondary'} size="xs">
+                          {running ? 'Open host view' : 'Results'}
+                        </GlowButton>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
 
           {data.pages > 1 && (
-            <div className="flex items-center justify-between border-t border-slate-700 px-4 py-3 text-sm">
-              <button
-                onClick={() => setPage((p) => p - 1)}
-                disabled={page <= 1}
-                className="rounded-md border border-slate-600 px-3 py-1 text-slate-200 hover:bg-slate-700 disabled:opacity-40"
-              >
-                ← Newer
-              </button>
+            <div className="flex items-center justify-between gap-2 border-t border-hud-cyan/10 px-4 py-3 text-sm">
+              <GlowButton variant="ghost" size="sm" icon={ChevronLeft} onClick={() => setPage((p) => p - 1)} disabled={page <= 1}>
+                Newer
+              </GlowButton>
               <span className="text-slate-400">
-                Page {data.page} of {data.pages}
+                Page <span className="font-display text-white">{data.page}</span> of {data.pages}
               </span>
-              <button
-                onClick={() => setPage((p) => p + 1)}
-                disabled={page >= data.pages}
-                className="rounded-md border border-slate-600 px-3 py-1 text-slate-200 hover:bg-slate-700 disabled:opacity-40"
-              >
-                Older →
-              </button>
+              <GlowButton variant="ghost" size="sm" iconRight={ChevronRight} onClick={() => setPage((p) => p + 1)} disabled={page >= data.pages}>
+                Older
+              </GlowButton>
             </div>
           )}
-        </div>
+        </GlassPanel>
       )}
     </div>
   )

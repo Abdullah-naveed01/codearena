@@ -3,8 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import api, { parseApiError } from '../../api/client.js'
 import { formatRatingChange, ratingChangeColor } from '../../utils/format.js'
 import BattleReviewModal from '../review/BattleReviewModal.jsx'
-
-const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' }
+import { ChevronLeft, ChevronRight, History, Sparkles } from 'lucide-react'
+import Alert from '../hud/Alert.jsx'
+import EmptyState from '../hud/EmptyState.jsx'
+import GlassPanel from '../hud/GlassPanel.jsx'
+import RankMedal from '../hud/RankMedal.jsx'
+import { SkeletonRows } from '../hud/Skeleton.jsx'
 
 // The user's finished battles, newest first, 10 per page (loaded page by page from the server).
 // Clicking a row opens that battle's Results page.
@@ -30,31 +34,41 @@ export default function BattleHistory({ userId, canViewReviews = false, isMe = f
   const open = (battle) => navigate(`/rooms/${battle.code}/results`)
 
   return (
-    <section className="rounded-xl bg-slate-800 shadow-lg">
-      <h2 className="px-6 pt-6 pb-4 text-lg font-semibold text-white">
-        Battle history {data && <span className="text-sm font-normal text-slate-400">({data.total})</span>}
+    <GlassPanel as="section">
+      <h2 className="flex items-center gap-2 px-6 pb-4 pt-6 font-display text-lg font-semibold tracking-wide text-white">
+        <History className="h-5 w-5 text-hud-cyan" aria-hidden="true" />
+        Battle history {data && <span className="font-sans text-sm font-normal text-slate-400">({data.total})</span>}
       </h2>
 
-      {error && <p className="px-6 pb-6 text-sm text-red-300">{error}</p>}
-      {!data && !error && <p className="px-6 pb-6 text-sm text-slate-400">Loading...</p>}
-      {data?.total === 0 && <p className="px-6 pb-6 text-sm text-slate-400">No finished battles yet.</p>}
+      {error && (
+        <div className="px-6 pb-6">
+          <Alert tone="danger">{error}</Alert>
+        </div>
+      )}
+      {!data && !error && (
+        <div className="px-6 pb-6" role="status">
+          <span className="sr-only">Loading...</span>
+          <SkeletonRows rows={4} />
+        </div>
+      )}
+      {data?.total === 0 && <EmptyState icon={History} title="No finished battles yet." className="pb-10 pt-4" />}
 
       {data?.total > 0 && (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="hud-table">
               <thead>
-                <tr className="border-y border-slate-700 text-left text-xs uppercase tracking-wide text-slate-500">
-                  <th className="px-6 py-3">Problem</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Rank</th>
-                  <th className="px-4 py-3">Tests passed</th>
-                  <th className="px-4 py-3">Attempts</th>
-                  <th className="px-4 py-3">Rating</th>
-                  {canViewReviews && <th className="px-4 py-3">AI Review</th>}
+                <tr>
+                  <th className="!pl-6">Problem</th>
+                  <th>Date</th>
+                  <th>Rank</th>
+                  <th>Tests passed</th>
+                  <th>Attempts</th>
+                  <th>Rating</th>
+                  {canViewReviews && <th>AI Review</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-700/60">
+              <tbody>
                 {data.battles.map((b) => (
                   <tr
                     key={b.code}
@@ -63,25 +77,25 @@ export default function BattleHistory({ userId, canViewReviews = false, isMe = f
                     tabIndex={0}
                     role="link"
                     title="Open the results of this battle"
-                    className="cursor-pointer hover:bg-slate-700/40 focus:bg-slate-700/40 focus:outline-none"
+                    className="cursor-pointer focus:bg-hud-cyan/5"
                   >
-                    <td className="px-6 py-3 text-white">{b.problemTitle}</td>
-                    <td className="px-4 py-3 text-slate-300">{new Date(b.endedAt).toLocaleDateString()}</td>
-                    <td className="px-4 py-3 text-white tabular-nums">
-                      {MEDALS[b.rank] ?? ''} #{b.rank}
-                      <span className="text-slate-500"> / {b.players}</span>
+                    <td className="!pl-6 text-white">{b.problemTitle}</td>
+                    <td className="text-slate-300">{new Date(b.endedAt).toLocaleDateString()}</td>
+                    <td className="whitespace-nowrap text-white tabular-nums">
+                      <RankMedal rank={b.rank} size="sm" />
+                      <span className="text-slate-400"> / {b.players}</span>
                     </td>
-                    <td className="px-4 py-3 text-white tabular-nums">
+                    <td className="font-display text-white tabular-nums">
                       {b.passed}/{b.total}
                     </td>
-                    <td className="px-4 py-3 text-slate-300 tabular-nums">
+                    <td className="font-mono text-slate-300 tabular-nums">
                       {b.attempts}/{b.maxAttempts}
                     </td>
-                    <td className={`px-4 py-3 font-medium tabular-nums ${ratingChangeColor(b.ratingChange)}`}>
+                    <td className={`font-display font-semibold tabular-nums ${ratingChangeColor(b.ratingChange)}`}>
                       {formatRatingChange(b.ratingChange)}
                     </td>
                     {canViewReviews && (
-                      <td className="px-4 py-3 whitespace-nowrap">
+                      <td className="whitespace-nowrap">
                         {b.bestVerdict ? (
                           <button
                             onClick={(e) => {
@@ -89,9 +103,10 @@ export default function BattleHistory({ userId, canViewReviews = false, isMe = f
                               setReviewOf(b)
                             }}
                             onKeyDown={(e) => e.stopPropagation()}
-                            className="rounded-md border border-indigo-500/50 px-3 py-1 text-indigo-300 hover:bg-indigo-500/15"
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-hud-cyan/40 bg-hud-cyan/5 px-3 py-1 text-hud-cyan-soft transition-all hover:bg-hud-cyan/15 hover:shadow-glow-sm"
                           >
-                            ✨ View AI Review
+                            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                            View AI Review
                           </button>
                         ) : (
                           <span className="text-slate-500">No submission</span>
@@ -104,13 +119,14 @@ export default function BattleHistory({ userId, canViewReviews = false, isMe = f
             </table>
           </div>
 
-          <div className="flex items-center justify-between px-6 py-4 text-sm">
+          <div className="flex items-center justify-between border-t border-hud-cyan/10 px-6 py-4 text-sm">
             <button
               onClick={() => setPage((p) => p - 1)}
               disabled={data.page <= 1}
-              className="rounded-md border border-slate-600 px-3 py-1 text-slate-300 hover:bg-slate-700 disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg border border-hud-cyan/25 px-3 py-1 text-slate-200 hover:bg-hud-cyan/10 disabled:opacity-40"
             >
-              ← Newer
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Newer
             </button>
             <span className="text-slate-400">
               Page {data.page} of {data.totalPages}
@@ -118,9 +134,10 @@ export default function BattleHistory({ userId, canViewReviews = false, isMe = f
             <button
               onClick={() => setPage((p) => p + 1)}
               disabled={data.page >= data.totalPages}
-              className="rounded-md border border-slate-600 px-3 py-1 text-slate-300 hover:bg-slate-700 disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg border border-hud-cyan/25 px-3 py-1 text-slate-200 hover:bg-hud-cyan/10 disabled:opacity-40"
             >
-              Older →
+              Older
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </>
@@ -135,6 +152,6 @@ export default function BattleHistory({ userId, canViewReviews = false, isMe = f
           onClose={() => setReviewOf(null)}
         />
       )}
-    </section>
+    </GlassPanel>
   )
 }

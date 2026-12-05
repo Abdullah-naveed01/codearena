@@ -3,18 +3,28 @@ import { Link } from 'react-router-dom'
 import api, { parseApiError } from '../../api/client.js'
 import { formatUtcDay } from '../../utils/format.js'
 import BattlesPerDayChart from './BattlesPerDayChart.jsx'
+import { BookOpen, CalendarDays, Code2, ShieldAlert, Swords, Users } from 'lucide-react'
+import Alert from '../hud/Alert.jsx'
+import AnimatedNumber from '../hud/AnimatedNumber.jsx'
+import GlassPanel from '../hud/GlassPanel.jsx'
+import Skeleton from '../hud/Skeleton.jsx'
 
-function StatCard({ label, value, detail, to }) {
+function StatCard({ label, value, detail, to, icon: Icon, tone = 'cyan' }) {
   const body = (
     <>
-      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-3xl font-bold tabular-nums text-white">{value}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="hud-label">{label}</p>
+        {Icon && <Icon className={`h-4 w-4 ${tone === 'red' ? 'text-hud-red' : 'text-hud-cyan/70'}`} aria-hidden="true" />}
+      </div>
+      <p className={`mt-2 font-display text-3xl font-bold ${tone === 'red' ? 'text-red-300' : 'text-white'}`}>
+        <AnimatedNumber value={value} />
+      </p>
       {detail && <p className="mt-1 text-xs text-slate-400">{detail}</p>}
     </>
   )
-  const className = 'block rounded-xl bg-slate-800 p-5 shadow-lg'
+  const className = 'hud-glass block rounded-xl p-5 transition-shadow'
   return to ? (
-    <Link to={to} className={`${className} hover:bg-slate-700/60`}>
+    <Link to={to} className={`${className} hover:border-hud-cyan/40 hover:shadow-glow-sm`}>
       {body}
     </Link>
   ) : (
@@ -39,8 +49,19 @@ export default function AdminOverview() {
     }
   }, [])
 
-  if (error) return <p className="rounded-md border border-red-500/40 bg-red-500/15 px-4 py-3 text-red-300">{error}</p>
-  if (!stats) return <p className="text-slate-400">Loading stats...</p>
+  if (error) return <Alert tone="danger">{error}</Alert>
+  if (!stats)
+    return (
+      <div role="status" className="space-y-6">
+        <span className="sr-only">Loading stats...</span>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {[0, 1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-32 rounded-xl" />
+          ))}
+        </div>
+        <Skeleton className="h-80 rounded-xl" />
+      </div>
+    )
 
   const { users, battles, submissions, problems, flags, battlesPerDay } = stats
   const last30 = battlesPerDay.reduce((sum, d) => sum + d.battles, 0)
@@ -50,50 +71,57 @@ export default function AdminOverview() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
           label="Users"
+          icon={Users}
           value={users.total}
           detail={`${users.players} players · ${users.hosts} hosts · ${users.admins} admins${users.banned ? ` · ${users.banned} banned` : ''}`}
           to="/admin?tab=users"
         />
-        <StatCard label="Battles" value={battles.total} detail={`${battles.ended} ended · ${battles.running} running`} />
-        <StatCard label="Submissions" value={submissions.total} detail={`${submissions.battle} in battles · ${submissions.practice} in practice`} />
+        <StatCard label="Battles" icon={Swords} value={battles.total} detail={`${battles.ended} ended · ${battles.running} running`} />
+        <StatCard label="Submissions" icon={Code2} value={submissions.total} detail={`${submissions.battle} in battles · ${submissions.practice} in practice`} />
         <StatCard
           label="Problems"
+          icon={BookOpen}
           value={problems.total}
           detail={`${problems.builtin} built-in · ${problems.ai} AI (${problems.inPool} in pool) · ${problems.featured} featured`}
           to="/admin?tab=problems"
         />
         <StatCard
           label="Open plagiarism flags"
+          icon={ShieldAlert}
+          tone={flags.openPlagiarism > 0 ? 'red' : 'cyan'}
           value={flags.openPlagiarism}
           detail={`${flags.activityEvents} suspicious events logged`}
           to="/admin?tab=reports"
         />
       </div>
 
-      <section className="rounded-xl bg-slate-800 p-6 shadow-lg">
+      <GlassPanel as="section" className="rounded-xl p-4 sm:p-6">
         <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold text-white">Battles per day</h2>
-            <p className="text-xs text-slate-500">Last 30 days (UTC) · {last30} battles started</p>
+            <h2 className="flex items-center gap-2 font-display text-lg font-semibold tracking-wide text-white">
+              <CalendarDays className="h-4 w-4 text-hud-cyan" aria-hidden="true" />
+              Battles per day
+            </h2>
+            <p className="mt-1 text-xs text-slate-400">Last 30 days (UTC) · {last30} battles started</p>
           </div>
-          <button onClick={() => setAsTable((v) => !v)} className="text-sm text-indigo-400 hover:underline">
+          <button onClick={() => setAsTable((v) => !v)} className="rounded-md border border-hud-cyan/30 px-3 py-1 text-sm text-hud-cyan-soft transition-shadow hover:bg-hud-cyan/10 hover:shadow-glow-sm">
             {asTable ? 'Show chart' : 'Show as table'}
           </button>
         </div>
         {asTable ? (
           <div className="max-h-64 overflow-y-auto">
-            <table className="w-full text-sm">
+            <table className="hud-table">
               <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
-                  <th className="py-1">Day</th>
-                  <th className="py-1 text-right">Battles</th>
+                <tr>
+                  <th>Day</th>
+                  <th className="!text-right">Battles</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-700/60">
+              <tbody>
                 {[...battlesPerDay].reverse().map((d) => (
                   <tr key={d.date}>
-                    <td className="py-1 text-slate-300">{formatUtcDay(d.date)}</td>
-                    <td className="py-1 text-right tabular-nums text-white">{d.battles}</td>
+                    <td className="!py-1.5 text-slate-300">{formatUtcDay(d.date)}</td>
+                    <td className="!py-1.5 text-right font-medium tabular-nums text-white">{d.battles}</td>
                   </tr>
                 ))}
               </tbody>
@@ -102,7 +130,7 @@ export default function AdminOverview() {
         ) : (
           <BattlesPerDayChart data={battlesPerDay} />
         )}
-      </section>
+      </GlassPanel>
     </div>
   )
 }

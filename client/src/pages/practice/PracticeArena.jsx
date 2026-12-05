@@ -1,12 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import Editor from '@monaco-editor/react'
-import '../../editor/monacoSetup.js'
+import { EDITOR_THEME } from '../../editor/monacoSetup.js'
+import { ArrowLeft, ArrowRight, CheckCircle2, Code2, FileText, History, Play, RotateCcw, Send, Sparkles } from 'lucide-react'
+import { DifficultyBadge, Pill, VerdictBadge } from '../../components/hud/Badges.jsx'
+import EmptyState from '../../components/hud/EmptyState.jsx'
+import GlassPanel from '../../components/hud/GlassPanel.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import HudSelect from '../../components/hud/HudSelect.jsx'
+import { EditorSkeleton, PageSkeleton } from '../../components/hud/Skeleton.jsx'
+import Tabs from '../../components/hud/Tabs.jsx'
 import { EDITOR_OPTIONS } from '../../editor/editorOptions.js'
 import useAuth from '../../hooks/useAuth.js'
 import api, { parseApiError } from '../../api/client.js'
-import { DIFFICULTY_STYLES, LANGUAGES, LANGUAGE_LABELS } from '../../constants/rooms.js'
-import { VERDICTS } from '../../constants/verdicts.js'
+import { LANGUAGES, LANGUAGE_LABELS } from '../../constants/rooms.js'
 import { loadCode, loadLanguage, saveCode, saveLanguage } from '../../utils/codeStorage.js'
 import ProblemPanel from '../../components/battle/ProblemPanel.jsx'
 import ResultPanel from '../../components/battle/ResultPanel.jsx'
@@ -16,7 +23,6 @@ import usePracticeReview from '../../hooks/usePracticeReview.js'
 // Practice submits the AI can review (M9)
 const REVIEWABLE_VERDICTS = ['accepted', 'wrong_answer']
 
-const backButtonClass = 'rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-700'
 
 // /practice/:problemId. A fresh arena for every problem (key), so nothing carries over to the next one.
 export default function PracticeArenaPage() {
@@ -135,36 +141,46 @@ function PracticeArena({ problemId }) {
           ? 'It may have been removed, or the link is wrong.'
           : loadError.message
     return (
-      <div className="mx-auto max-w-md space-y-4 px-4 py-20 text-center">
-        <p className="text-xl font-semibold text-white">{title}</p>
-        <p className="text-slate-400">{detail}</p>
-        <button onClick={() => navigate('/practice')} className="rounded-md bg-indigo-600 px-5 py-2 font-medium text-white hover:bg-indigo-500">
-          ← Back to Practice
-        </button>
+      <div className="mx-auto max-w-md px-4 py-20">
+        <GlassPanel>
+          <EmptyState
+            icon={FileText}
+            title={title}
+            text={detail}
+            action={
+              <GlowButton onClick={() => navigate('/practice')} icon={ArrowLeft}>
+                Back to Practice
+              </GlowButton>
+            }
+          />
+        </GlassPanel>
       </div>
     )
   }
-  if (!problem) return <p className="mt-20 text-center text-slate-400">Loading problem...</p>
+  if (!problem) return <PageSkeleton label="Loading problem" className="mx-auto max-w-6xl px-4 py-8" />
 
   const busy = judging !== null
   // The "Solved!" banner: not for admins, whose submits are not saved (M12)
   const accepted = result?.type === 'submit' && result.data.verdict === 'accepted' && user.role !== 'admin'
 
   return (
-    // Fill the screen below the 3.5rem navbar
-    <div className="flex h-[calc(100vh-3.5rem)] flex-col">
+    // Fill the screen between the app top bar (3.5rem) and the status strip (1.75rem)
+    <div className="flex h-[calc(100dvh-5.25rem)] flex-col">
       {/* Top bar: back, title, difficulty, topic, solved */}
-      <div className="flex flex-wrap items-center gap-3 border-b border-slate-700 bg-slate-800 px-4 py-2">
-        <button onClick={() => navigate('/practice')} className={backButtonClass}>
-          ← Back to Practice
-        </button>
-        <h1 className="truncate text-lg font-semibold text-white">{problem.title}</h1>
-        <span className={`rounded bg-slate-900 px-2 py-0.5 text-xs font-medium capitalize ${DIFFICULTY_STYLES[problem.difficulty]}`}>
-          {problem.difficulty}
-        </span>
-        {problem.topic && <span className="rounded bg-slate-700 px-2 py-0.5 text-xs text-slate-300">{problem.topic}</span>}
-        {solved && <span className="rounded bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-300">✓ Solved</span>}
-        <span className="ml-auto hidden text-xs text-slate-500 md:inline">
+      <div className="flex flex-wrap items-center gap-3 border-b border-hud-cyan/15 bg-hud-950/70 px-3 py-2 backdrop-blur sm:px-4">
+        <GlowButton variant="ghost" size="sm" icon={ArrowLeft} onClick={() => navigate('/practice')} className="border border-hud-cyan/15">
+          Back to Practice
+        </GlowButton>
+        <h1 className="truncate font-display text-base font-semibold tracking-wide text-white sm:text-lg">{problem.title}</h1>
+        <DifficultyBadge difficulty={problem.difficulty} />
+        {problem.topic && <Pill tone="muted">{problem.topic}</Pill>}
+        {solved && (
+          <Pill tone="green">
+            <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+            Solved
+          </Pill>
+        )}
+        <span className="ml-auto hidden text-xs text-slate-400 md:inline">
           {user.role === 'admin'
             ? 'Admin: submits are judged but not saved or counted'
             : 'Practice: no timer · unlimited submits · rating not affected'}
@@ -173,25 +189,17 @@ function PracticeArena({ problemId }) {
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* Left: Problem / My Submissions */}
-        <div className="flex h-2/5 flex-col border-b border-slate-700 bg-slate-800/50 lg:h-auto lg:w-2/5 lg:border-r lg:border-b-0">
-          <div className="flex shrink-0 border-b border-slate-700" role="tablist">
-            {[
-              ['problem', 'Problem'],
-              ['submissions', `My Submissions (${submissions.length})`],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                role="tab"
-                aria-selected={tab === key}
-                onClick={() => setTab(key)}
-                className={`px-4 py-2.5 text-sm font-medium ${
-                  tab === key ? 'border-b-2 border-indigo-400 text-white' : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+        <div className="flex h-2/5 flex-col border-b border-hud-cyan/15 bg-hud-900/60 lg:h-auto lg:w-[38%] lg:border-b-0 lg:border-r">
+          <Tabs
+            className="shrink-0 px-2"
+            label="Problem and submissions"
+            active={tab}
+            onChange={setTab}
+            tabs={[
+              { id: 'problem', label: 'Problem', icon: FileText },
+              { id: 'submissions', label: `My Submissions (${submissions.length})`, icon: History },
+            ]}
+          />
           <div className="min-h-0 flex-1">
             {tab === 'problem' ? (
               <ProblemPanel problem={problem} showHeader={false} />
@@ -203,52 +211,40 @@ function PracticeArena({ problemId }) {
 
         {/* Right: toolbar, editor, result */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex flex-wrap items-center justify-end gap-2 border-b border-slate-700 bg-slate-800 px-3 py-2">
-            <select
-              value={language}
-              onChange={(e) => changeLanguage(e.target.value)}
-              disabled={busy}
-              aria-label="Language"
-              className="rounded-md border border-slate-600 bg-slate-900 px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            >
+          <div className="flex flex-wrap items-center justify-end gap-2 border-b border-hud-cyan/15 bg-hud-950/80 px-3 py-2">
+            <span className="mr-auto hidden items-center gap-2 text-xs text-slate-400 sm:flex">
+              <Code2 className="h-3.5 w-3.5 text-hud-cyan" aria-hidden="true" />
+              <span className="font-mono">{LANGUAGE_LABELS[language]}</span>
+            </span>
+            <HudSelect value={language} onChange={(e) => changeLanguage(e.target.value)} disabled={busy} aria-label="Language" className="w-36" selectClassName="h-9">
               {LANGUAGES.map((l) => (
                 <option key={l.value} value={l.value}>
                   {l.label}
                 </option>
               ))}
-            </select>
-            <button onClick={resetCode} disabled={busy} className="rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-700 disabled:opacity-50">
+            </HudSelect>
+            <GlowButton variant="ghost" size="sm" icon={RotateCcw} onClick={resetCode} disabled={busy} className="border border-hud-cyan/15">
               Reset
-            </button>
-            <button
-              onClick={() => judge('run')}
-              disabled={busy}
-              title="Run your code on the examples"
-              className="rounded-md bg-slate-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-slate-500 disabled:cursor-not-allowed disabled:opacity-50"
-            >
+            </GlowButton>
+            <GlowButton variant="secondary" size="sm" icon={Play} onClick={() => judge('run')} disabled={busy} title="Run your code on the examples">
               {judging === 'run' ? 'Running...' : 'Run'}
-            </button>
-            <button
-              onClick={() => judge('submit')}
-              disabled={busy}
-              title="Run your code on all tests, including hidden ones"
-              className="rounded-md bg-green-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-50"
-            >
+            </GlowButton>
+            <GlowButton variant="success" size="sm" icon={Send} onClick={() => judge('submit')} disabled={busy} title="Run your code on all tests, including hidden ones">
               {judging === 'submit' ? 'Judging...' : 'Submit'}
-            </button>
+            </GlowButton>
           </div>
-          <div className="min-h-0 flex-1">
+          <div className="min-h-0 flex-1 bg-[#060e1f]">
             <Editor
               height="100%"
-              theme="vs-dark"
+              theme={EDITOR_THEME}
               language={language}
               value={code}
               onChange={changeCode}
               options={EDITOR_OPTIONS}
-              loading={<p className="text-slate-400">Loading editor...</p>}
+              loading={<EditorSkeleton />}
             />
           </div>
-          <div className="flex h-72 shrink-0 flex-col border-t border-slate-700 bg-slate-800">
+          <div className="flex h-72 shrink-0 flex-col border-t border-hud-cyan/15 bg-hud-900/80">
             {accepted && <SolvedBanner next={next} total={result.data.total} onBack={() => navigate('/practice')} />}
             {reviewTarget && !busy && (
               <AiReviewBar
@@ -289,19 +285,15 @@ function PracticeArena({ problemId }) {
 function AiReviewBar({ review, left, daily, requesting, error, onGet, onView }) {
   const status = review?.status
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-sm">
+    <div className="flex flex-wrap items-center gap-3 border-b border-hud-cyan/25 bg-hud-cyan/[0.07] px-4 py-2 text-sm">
       {review && status !== 'failed' ? (
-        <button onClick={onView} className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500">
-          {status === 'pending' ? 'Review loading...' : '✨ View AI Review'}
-        </button>
+        <GlowButton size="sm" icon={Sparkles} onClick={onView}>
+          {status === 'pending' ? 'Review loading...' : 'View AI Review'}
+        </GlowButton>
       ) : (
-        <button
-          onClick={onGet}
-          disabled={requesting || left === 0}
-          className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {requesting ? 'Asking the AI...' : status === 'failed' ? 'Review not available · Try again' : '✨ Get AI Review'}
-        </button>
+        <GlowButton size="sm" icon={Sparkles} onClick={onGet} disabled={requesting || left === 0}>
+          {requesting ? 'Asking the AI...' : status === 'failed' ? 'Review not available · Try again' : 'Get AI Review'}
+        </GlowButton>
       )}
       <span className="text-slate-400">
         {left === null || left === undefined ? `${daily} free reviews a day` : `${left} of ${daily} left today`}
@@ -314,26 +306,23 @@ function AiReviewBar({ review, left, daily, requesting, error, onGet, onView }) 
 // Shown after an Accepted submit
 function SolvedBanner({ next, total, onBack }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-green-500/40 bg-green-500/10 px-4 py-3">
-      <p className="mr-auto text-lg font-bold text-green-300">
-        Solved! <span className="text-sm font-normal text-slate-300">All {total} tests passed.</span>
+    <div className="flex flex-wrap items-center gap-3 border-b border-hud-green/40 bg-hud-green/10 px-4 py-3 shadow-[inset_0_0_30px_rgb(52_211_153/0.08)]">
+      <p className="mr-auto flex items-center gap-2 font-display text-lg font-bold tracking-wide text-emerald-300">
+        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+        Solved! <span className="font-sans text-sm font-normal text-slate-200">All {total} tests passed.</span>
       </p>
       {next === undefined ? (
         <span className="text-sm text-slate-400">Finding the next problem...</span>
       ) : next ? (
-        <Link
-          to={`/practice/${next.id}`}
-          title={next.title}
-          className="rounded-md bg-indigo-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-indigo-500"
-        >
-          Next Unsolved Problem →
-        </Link>
+        <GlowButton to={`/practice/${next.id}`} title={next.title} size="sm" iconRight={ArrowRight}>
+          Next Unsolved Problem
+        </GlowButton>
       ) : (
         <span className="text-sm text-slate-300">You have solved every problem in the bank!</span>
       )}
-      <button onClick={onBack} className={backButtonClass}>
+      <GlowButton variant="secondary" size="sm" onClick={onBack}>
         Back to Practice
-      </button>
+      </GlowButton>
     </div>
   )
 }
@@ -341,20 +330,20 @@ function SolvedBanner({ next, total, onBack }) {
 // "My Submissions" tab: click one to load its code into the editor
 function SubmissionList({ submissions, onPick }) {
   if (submissions.length === 0) {
-    return <p className="p-6 text-sm text-slate-500">No submissions yet. Submit as often as you like: there is no limit.</p>
+    return <EmptyState icon={History} title="No submissions yet" text="No submissions yet. Submit as often as you like: there is no limit." className="py-10 px-6" />
   }
   return (
-    <ul className="h-full divide-y divide-slate-700/60 overflow-y-auto text-sm">
+    <ul className="h-full divide-y divide-hud-cyan/[0.07] overflow-y-auto text-sm">
       {submissions.map((s) => (
         <li key={s.id}>
           <button
             onClick={() => onPick(s)}
             title="Load this code into the editor"
-            className="w-full px-5 py-3 text-left hover:bg-slate-700/50"
+            className="w-full px-5 py-3 text-left transition-colors hover:bg-hud-cyan/5"
           >
             <div className="flex items-center justify-between gap-3">
-              <span className={`font-medium ${VERDICTS[s.verdict]?.color ?? 'text-white'}`}>{VERDICTS[s.verdict]?.label ?? s.verdict}</span>
-              <span className="text-slate-300 tabular-nums">
+              <VerdictBadge verdict={s.verdict} />
+              <span className="font-display text-slate-200 tabular-nums">
                 {s.passed}/{s.total} tests
               </span>
             </div>

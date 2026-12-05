@@ -1,5 +1,7 @@
+import { FileSpreadsheet, FileText } from 'lucide-react'
 import { useState } from 'react'
 import { downloadFile } from '../../utils/download.js'
+import GlowButton from '../hud/GlowButton.jsx'
 
 // "Export CSV" / "Export Excel" for a battle's results (host only, M11).
 // While the battle is running the file holds the current standings.
@@ -17,16 +19,14 @@ export default function ExportButtons({ roomCode, onError }) {
     }
   }
 
-  const buttonClass =
-    'rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-700 disabled:cursor-wait disabled:opacity-60'
   return (
     <div className="flex gap-2">
-      <button onClick={() => download('csv')} disabled={busy !== null} className={buttonClass}>
+      <GlowButton variant="secondary" size="sm" icon={FileText} onClick={() => download('csv')} disabled={busy !== null} className="disabled:cursor-wait">
         {busy === 'csv' ? 'Exporting...' : 'Export CSV'}
-      </button>
-      <button onClick={() => download('xlsx')} disabled={busy !== null} className={buttonClass}>
+      </GlowButton>
+      <GlowButton variant="secondary" size="sm" icon={FileSpreadsheet} onClick={() => download('xlsx')} disabled={busy !== null} className="disabled:cursor-wait">
         {busy === 'xlsx' ? 'Exporting...' : 'Export Excel'}
-      </button>
+      </GlowButton>
     </div>
   )
 }

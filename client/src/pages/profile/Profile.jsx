@@ -9,6 +9,13 @@ import BattleHistory from '../../components/profile/BattleHistory.jsx'
 import Badges from '../../components/profile/Badges.jsx'
 import PracticeProgress from '../../components/profile/PracticeProgress.jsx'
 import EditProfileModal from '../../components/profile/EditProfileModal.jsx'
+import { CalendarDays, Pencil } from 'lucide-react'
+import Alert from '../../components/hud/Alert.jsx'
+import AnimatedNumber from '../../components/hud/AnimatedNumber.jsx'
+import { RoleBadge } from '../../components/hud/Badges.jsx'
+import GlassPanel from '../../components/hud/GlassPanel.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import { PageSkeleton } from '../../components/hud/Skeleton.jsx'
 
 const ROLE_LABELS = { admin: 'Admin', host: 'Host', player: 'Player' }
 
@@ -35,14 +42,16 @@ export default function Profile() {
   if (current?.error) {
     return (
       <div className="mx-auto max-w-md px-4 py-20 text-center">
-        <p className="rounded-md border border-red-500/40 bg-red-500/15 px-4 py-3 text-red-300">{current.error}</p>
-        <Link to="/leaderboard" className="mt-6 inline-block text-indigo-400 hover:underline">
+        <Alert tone="danger" className="text-left">
+          {current.error}
+        </Alert>
+        <Link to="/leaderboard" className="mt-6 inline-block text-hud-cyan-soft hover:underline">
           Go to the leaderboard
         </Link>
       </div>
     )
   }
-  if (!current) return <p className="mt-20 text-center text-slate-400">Loading profile...</p>
+  if (!current) return <PageSkeleton label="Loading profile" />
 
   const { user, isMe, stats, badges, ratingHistory, practice } = current.data
 
@@ -53,31 +62,37 @@ export default function Profile() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-10">
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-8">
       {/* Header */}
-      <div className="flex flex-wrap items-center gap-6 rounded-xl bg-slate-800 p-6 shadow-lg">
-        <Avatar user={user} size="xl" />
+      <GlassPanel glow className="flex flex-wrap items-center gap-6 p-6 sm:p-8">
+        {/* Avatar inside a glowing HUD ring */}
+        <div className="relative flex h-36 w-36 shrink-0 items-center justify-center">
+          <span aria-hidden="true" className="absolute inset-0 rounded-full border border-hud-cyan/30 border-dashed animate-hud-spin" />
+          <span aria-hidden="true" className="absolute inset-2 rounded-full border-2 border-hud-cyan/60 shadow-glow" />
+          <Avatar user={user} size="xl" />
+        </div>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-3xl font-bold text-white">{user.name}</h1>
+          <h1 className="truncate font-display text-2xl font-bold tracking-wide text-white sm:text-3xl">{user.name}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-            <span className="rounded bg-slate-700 px-2 py-0.5 text-slate-200">{ROLE_LABELS[user.role] ?? user.role}</span>
-            <span className="text-slate-400">Member since {new Date(user.createdAt).toLocaleDateString()}</span>
-            {isMe && user.email && <span className="text-slate-500">· {user.email} (only you see this)</span>}
+            <RoleBadge role={user.role} />
+            <span className="sr-only">{ROLE_LABELS[user.role] ?? user.role}</span>
+            <span className="inline-flex items-center gap-1 text-slate-400">
+              <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+              Member since {new Date(user.createdAt).toLocaleDateString()}
+            </span>
+            {isMe && user.email && <span className="text-slate-400">· {user.email} (only you see this)</span>}
           </div>
         </div>
-        <div className="text-right">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Rating</p>
-          <p className="text-4xl font-bold text-indigo-400 tabular-nums">{user.rating}</p>
+        <div className="rounded-xl border border-hud-cyan/20 bg-hud-950/60 px-6 py-3 text-right">
+          <p className="hud-label">Rating</p>
+          <AnimatedNumber value={user.rating} format={(n) => Math.round(n)} className="block font-display text-4xl font-bold text-hud-cyan-soft drop-shadow-[0_0_10px_rgb(34_211_238/0.6)]" />
         </div>
         {isMe && (
-          <button
-            onClick={() => setEditing(true)}
-            className="rounded-md border border-slate-600 px-4 py-2 text-sm text-slate-200 hover:bg-slate-700"
-          >
+          <GlowButton variant="secondary" icon={Pencil} onClick={() => setEditing(true)}>
             Edit profile
-          </button>
+          </GlowButton>
         )}
-      </div>
+      </GlassPanel>
 
       <StatsCards stats={stats} />
       <RatingChart points={ratingHistory} />

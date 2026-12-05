@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react'
 import { VERDICTS } from '../../constants/verdicts.js'
 import { LANGUAGE_LABELS } from '../../constants/rooms.js'
+import { AlertTriangle, CheckCircle2, Cpu, Lightbulb, Rocket, RotateCcw, Sparkles, XCircle } from 'lucide-react'
+import Alert from '../hud/Alert.jsx'
+import EmptyState from '../hud/EmptyState.jsx'
+import GlowButton from '../hud/GlowButton.jsx'
+import HudOrb from '../hud/HudOrb.jsx'
+import Modal from '../hud/Modal.jsx'
 
 /*
   An AI code review (M9) in a dialog.
@@ -18,79 +24,78 @@ export default function ReviewModal({ title, subtitle, review, onClose, onRetry,
 
   const verdict = review && VERDICTS[review.verdict]
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="AI code review"
-        onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl bg-slate-800 shadow-2xl"
-      >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-700 px-6 py-4">
-          <div>
-            <p className="flex items-center gap-2 text-xs uppercase tracking-wide text-indigo-300">
-              ✨ AI Code Review
-              {review?.status === 'ready' && review.quick && (
-                <span
-                  className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-slate-300"
-                  title="The main AI model was busy or out of today's quota, so a smaller, faster model wrote this review. It may be less precise."
-                >
-                  Quick review (lite model)
-                </span>
+    <Modal
+      onBackdropClick={onClose}
+      onClose={onClose}
+      label="AI code review"
+      size="lg"
+      header={
+        <>
+          <p className="flex flex-wrap items-center gap-2 hud-label !text-hud-cyan-soft">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            AI Code Review
+            {review?.status === 'ready' && review.quick && (
+              <span
+                className="rounded border border-slate-500/40 bg-slate-500/15 px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-slate-300"
+                title="The main AI model was busy or out of today's quota, so a smaller, faster model wrote this review. It may be less precise."
+              >
+                Quick review (lite model)
+              </span>
+            )}
+          </p>
+          <h2 className="mt-1 font-display text-lg font-semibold tracking-wide text-white">{title}</h2>
+          {(subtitle || review) && (
+            <p className="text-sm text-slate-400">
+              {subtitle}
+              {review && (
+                <>
+                  {subtitle && ' · '}
+                  <span className={verdict?.color}>{verdict?.label ?? review.verdict}</span> · {review.passed}/{review.total} tests ·{' '}
+                  {LANGUAGE_LABELS[review.language] ?? review.language}
+                </>
               )}
             </p>
-            <h2 className="text-lg font-semibold text-white">{title}</h2>
-            {(subtitle || review) && (
-              <p className="text-sm text-slate-400">
-                {subtitle}
-                {review && (
-                  <>
-                    {subtitle && ' · '}
-                    <span className={verdict?.color}>{verdict?.label ?? review.verdict}</span> · {review.passed}/{review.total} tests ·{' '}
-                    {LANGUAGE_LABELS[review.language] ?? review.language}
-                  </>
-                )}
-              </p>
-            )}
-          </div>
-          <button onClick={onClose} className="rounded px-2 text-xl text-slate-400 hover:text-white" aria-label="Close">
-            ×
-          </button>
-        </div>
-
-        <div className="overflow-y-auto px-6 py-5">
-          {error && <p className="mb-4 rounded-md border border-red-500/40 bg-red-500/15 px-3 py-2 text-sm text-red-300">{error}</p>}
-          {missing ? (
-            <p className="py-8 text-center text-slate-400">There is no AI review for this submission (the battle ended before AI reviews were added).</p>
-          ) : !review || review.status === 'pending' ? (
-            <ReviewLoading position={review?.queuePosition} />
-          ) : review.status === 'failed' ? (
-            <div className="space-y-3 py-6 text-center">
-              <p className="text-lg font-medium text-white">Review not available</p>
-              <p className="text-sm text-slate-400">The AI could not write this review (it may be busy or out of today&apos;s free quota).</p>
-              {onRetry && (
-                <button
-                  onClick={onRetry}
-                  disabled={retrying}
-                  className="rounded-md bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  {retrying ? 'Asking again...' : 'Try again'}
-                </button>
-              )}
-            </div>
-          ) : (
-            <ReviewContent content={review.review} accepted={review.verdict === 'accepted'} />
           )}
+        </>
+      }
+    >
+      {error && (
+        <Alert tone="danger" className="mb-4">
+          {error}
+        </Alert>
+      )}
+      {missing ? (
+        <EmptyState icon={Sparkles} text="There is no AI review for this submission (the battle ended before AI reviews were added)." className="py-8" />
+      ) : !review || review.status === 'pending' ? (
+        <ReviewLoading position={review?.queuePosition} />
+      ) : review.status === 'failed' ? (
+        <div className="space-y-3 py-6 text-center">
+          <EmptyState
+            icon={AlertTriangle}
+            title="Review not available"
+            text="The AI could not write this review (it may be busy or out of today's free quota)."
+            className="py-0"
+            action={
+              onRetry && (
+                <GlowButton onClick={onRetry} disabled={retrying} icon={RotateCcw}>
+                  {retrying ? 'Asking again...' : 'Try again'}
+                </GlowButton>
+              )
+            }
+          />
         </div>
-      </div>
-    </div>
+      ) : (
+        <ReviewContent content={review.review} accepted={review.verdict === 'accepted'} />
+      )}
+    </Modal>
   )
 }
 
 function ReviewLoading({ position }) {
   return (
-    <div className="space-y-2 py-8 text-center">
-      <p className="animate-pulse text-lg text-slate-300">Review loading...</p>
+    <div role="status" className="flex flex-col items-center space-y-3 py-8 text-center">
+      <HudOrb className="h-20 w-20" />
+      <p className="animate-pulse font-display text-lg tracking-wide text-hud-cyan-soft">Review loading...</p>
       <p className="text-sm text-slate-500">
         The AI is reading the code{position > 1 ? ` (${position - 1} review${position > 2 ? 's' : ''} ahead)` : ''}. This page updates
         by itself.
@@ -99,10 +104,13 @@ function ReviewLoading({ position }) {
   )
 }
 
-function Section({ title, children, className = '' }) {
+function Section({ title, icon: Icon, children, className = '' }) {
   return (
     <section className={className}>
-      <h3 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400">{title}</h3>
+      <h3 className="mb-2 flex items-center gap-1.5 hud-label !text-hud-cyan-soft">
+        {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
+        {title}
+      </h3>
       {children}
     </section>
   )
@@ -110,9 +118,9 @@ function Section({ title, children, className = '' }) {
 
 function Bullets({ items, marker, markerClass }) {
   return (
-    <ul className="space-y-1.5 text-sm text-slate-200">
+    <ul className="space-y-2 text-sm text-slate-200">
       {items.map((item, i) => (
-        <li key={i} className="flex gap-2">
+        <li key={i} className="flex gap-2 rounded-md bg-hud-950/40 px-3 py-2">
           <span className={`shrink-0 ${markerClass}`}>{marker}</span>
           <span>{item}</span>
         </li>
@@ -126,52 +134,53 @@ function ReviewContent({ content, accepted }) {
   const [showHint, setShowHint] = useState(false)
   return (
     <div className="space-y-5">
-      {content.summary && <p className="text-slate-100">{content.summary}</p>}
+      {content.summary && <p className="rounded-lg border-l-2 border-hud-cyan bg-hud-cyan/5 px-4 py-3 text-slate-100">{content.summary}</p>}
 
       {content.good.length > 0 && (
-        <Section title="What is good">
-          <Bullets items={content.good} marker="✓" markerClass="text-green-400" />
+        <Section title="What is good" icon={CheckCircle2}>
+          <Bullets items={content.good} marker="✓" markerClass="text-emerald-400" />
         </Section>
       )}
 
       {!accepted && content.issues.length > 0 && (
-        <Section title="What is wrong">
+        <Section title="What is wrong" icon={XCircle}>
           <Bullets items={content.issues} marker="✗" markerClass="text-red-400" />
         </Section>
       )}
 
-      <Section title="Complexity">
+      <Section title="Complexity" icon={Cpu}>
         <dl className="grid gap-2 text-sm sm:grid-cols-2">
-          <div className="rounded-md bg-slate-900 px-3 py-2">
-            <dt className="text-xs text-slate-500">Time</dt>
-            <dd className="text-slate-200">{content.timeComplexity || '—'}</dd>
+          <div className="rounded-lg border border-hud-cyan/15 bg-hud-950/60 px-3 py-2">
+            <dt className="hud-label">Time</dt>
+            <dd className="mt-0.5 font-mono text-sm text-slate-100">{content.timeComplexity || '—'}</dd>
           </div>
-          <div className="rounded-md bg-slate-900 px-3 py-2">
-            <dt className="text-xs text-slate-500">Space</dt>
-            <dd className="text-slate-200">{content.spaceComplexity || '—'}</dd>
+          <div className="rounded-lg border border-hud-cyan/15 bg-hud-950/60 px-3 py-2">
+            <dt className="hud-label">Space</dt>
+            <dd className="mt-0.5 font-mono text-sm text-slate-100">{content.spaceComplexity || '—'}</dd>
           </div>
         </dl>
       </Section>
 
       {content.betterApproach && (
-        <Section title="A better approach">
+        <Section title="A better approach" icon={Rocket}>
           <p className="text-sm text-slate-200">{content.betterApproach}</p>
         </Section>
       )}
 
       {content.hint && (
-        <Section title="Hint">
+        <Section title="Hint" icon={Lightbulb}>
           {showHint ? (
-            <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-100">💡 {content.hint}</p>
+            <p className="rounded-lg border border-hud-amber/40 bg-hud-amber/10 px-3 py-2 text-sm text-amber-100 shadow-[0_0_14px_rgb(251_191_36/0.15)]">💡 {content.hint}</p>
           ) : (
-            <button onClick={() => setShowHint(true)} className="rounded-md border border-amber-500/50 px-3 py-1 text-sm text-amber-300 hover:bg-amber-500/15">
+            <button onClick={() => setShowHint(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-hud-amber/50 px-3 py-1 text-sm text-amber-300 transition-shadow hover:bg-hud-amber/15 hover:shadow-[0_0_14px_rgb(251_191_36/0.3)]">
+              <Lightbulb className="h-3.5 w-3.5" aria-hidden="true" />
               Show hint
             </button>
           )}
         </Section>
       )}
 
-      <p className="text-xs text-slate-500">Written by AI: it can be wrong. It never shows the hidden tests.</p>
+      <p className="border-t border-hud-cyan/10 pt-3 text-xs text-slate-400">Written by AI: it can be wrong. It never shows the hidden tests.</p>
     </div>
   )
 }

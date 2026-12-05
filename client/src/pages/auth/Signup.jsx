@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import FormField from '../../components/common/FormField.jsx'
+import { GraduationCap, Lock, Mail, Swords, User, UserPlus } from 'lucide-react'
+import AuthLayout, { FormAlert } from '../../components/auth/AuthLayout.jsx'
+import GlowButton from '../../components/hud/GlowButton.jsx'
+import HudInput from '../../components/hud/HudInput.jsx'
 import useAuth from '../../hooks/useAuth.js'
 import { parseApiError } from '../../api/client.js'
 import { validateSignup } from '../../utils/validate.js'
@@ -52,10 +55,10 @@ export default function Signup() {
     }
   }
 
-  const roleOption = (value, title, subtitle) => (
+  const roleOption = (value, title, subtitle, Icon) => (
     <label
-      className={`flex-1 cursor-pointer rounded-md border px-3 py-2 ${
-        form.role === value ? 'border-indigo-500 bg-indigo-500/10' : 'border-slate-600'
+      className={`flex flex-1 cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2.5 transition-all has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-hud-cyan/70 ${
+        form.role === value ? 'border-hud-cyan bg-hud-cyan/10 shadow-glow-sm' : 'border-hud-cyan/20 hover:border-hud-cyan/40'
       }`}
     >
       <input
@@ -66,86 +69,79 @@ export default function Signup() {
         onChange={handleChange}
         className="sr-only"
       />
-      <span className="block text-sm font-medium text-white">{title}</span>
-      <span className="block text-xs text-slate-400">{subtitle}</span>
+      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${form.role === value ? 'text-hud-cyan' : 'text-slate-400'}`} aria-hidden="true" />
+      <span>
+        <span className="block text-sm font-medium text-white">{title}</span>
+        <span className="block text-xs text-slate-400">{subtitle}</span>
+      </span>
     </label>
   )
 
   return (
-    <div className="flex justify-center px-4 py-16">
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="w-full max-w-md bg-slate-800 rounded-xl p-8 shadow-lg space-y-5"
-      >
-        <h1 className="text-2xl font-bold text-white">Create your account</h1>
+    <AuthLayout title="Create your account" subtitle="Join a room, battle live, and climb the leaderboard.">
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        {serverError && <FormAlert role="alert">{serverError}</FormAlert>}
 
-        {serverError && (
-          <div className="rounded-md bg-red-500/15 border border-red-500/40 px-3 py-2 text-sm text-red-300">
-            {serverError}
-          </div>
-        )}
-
-        <FormField
+        <HudInput
           label="Name"
           name="name"
+          icon={User}
           autoComplete="name"
           value={form.name}
           onChange={handleChange}
           error={errors.name}
         />
-        <FormField
+        <HudInput
           label="Email"
           name="email"
           type="email"
+          icon={Mail}
           autoComplete="email"
           value={form.email}
           onChange={handleChange}
           error={errors.email}
         />
-        <FormField
+        <HudInput
           label="Password"
           name="password"
           type="password"
+          icon={Lock}
           autoComplete="new-password"
           value={form.password}
           onChange={handleChange}
           error={errors.password}
         />
-        <FormField
+        <HudInput
           label="Confirm password"
           name="confirmPassword"
           type="password"
+          icon={Lock}
           autoComplete="new-password"
           value={form.confirmPassword}
           onChange={handleChange}
           error={errors.confirmPassword}
         />
 
-        <div>
-          <span className="block text-sm font-medium text-slate-300 mb-1">I am a</span>
-          <div className="flex gap-3">
-            {roleOption('player', 'Player', 'Student / competitor')}
-            {roleOption('host', 'Host', 'Teacher / organizer')}
+        <fieldset>
+          <legend className="mb-1.5 block text-xs font-medium uppercase tracking-widest text-slate-300">I am a</legend>
+          <div className="flex flex-col gap-3 min-[400px]:flex-row">
+            {roleOption('player', 'Player', 'Student / competitor', Swords)}
+            {roleOption('host', 'Host', 'Teacher / organizer', GraduationCap)}
           </div>
-          {errors.role && <p className="mt-1 text-sm text-red-400">{errors.role}</p>}
-        </div>
+          {errors.role && <p className="mt-1.5 text-sm text-red-300">{errors.role}</p>}
+        </fieldset>
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 py-2 font-medium text-white"
-        >
-          {submitting ? 'Creating account...' : 'Sign up'}
-        </button>
+        <GlowButton type="submit" size="lg" icon={UserPlus} loading={submitting} loadingText="Creating account..." className="w-full">
+          Sign up
+        </GlowButton>
 
-        <p className="text-sm text-slate-400 text-center">
+        <p className="text-center text-sm text-slate-400">
           Already have an account?{' '}
-          <Link to="/login" className="text-indigo-400 hover:underline">
+          <Link to="/login" className="font-medium text-hud-cyan-soft hover:underline">
             Log in
           </Link>
         </p>
       </form>
-    </div>
+    </AuthLayout>
   )
 }

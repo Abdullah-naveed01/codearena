@@ -1,31 +1,40 @@
+import { Activity, ClipboardPaste, Copy, EyeOff, ShieldAlert } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ACTIVITY_TYPES, FLAG_STATUS } from '../../constants/anticheat.js'
 import { LANGUAGE_LABELS } from '../../constants/rooms.js'
 import { formatDuration } from '../../utils/format.js'
+import Alert from '../hud/Alert.jsx'
+import GlassPanel from '../hud/GlassPanel.jsx'
+import SimilarityBar from '../hud/SimilarityBar.jsx'
 
 const TIMELINE_SHOWN = 15
 
+const EVENT_ICONS = { tab_switch: Copy, window_blur: EyeOff, paste: ClipboardPaste }
+
 /*
   "Integrity" section of the host view and Results (M12), for the host and admins:
-  the suspicious-activity timeline and the plagiarism check's similar pairs.
+  the suspicious-activity timeline (as an event feed) and the plagiarism check's similar pairs.
   report: from useAntiCheatReport. startedAt: battle start, to show "12:30 into the battle".
   ended: the battle is over (the plagiarism check only runs then).
 */
 export default function IntegrityPanel({ report, error, startedAt, ended, isAdmin = false }) {
   const [showAll, setShowAll] = useState(false)
 
-  if (error) return <p className="rounded-md border border-red-500/40 bg-red-500/15 px-4 py-3 text-sm text-red-300">{error}</p>
+  if (error) return <Alert tone="danger">{error}</Alert>
   if (!report) return null
 
   const events = showAll ? report.timeline : report.timeline.slice(0, TIMELINE_SHOWN)
   const intoBattle = (at) => formatDuration(new Date(at) - new Date(startedAt))
 
   return (
-    <section className="space-y-4 rounded-xl bg-slate-800 p-6 shadow-lg">
+    <GlassPanel as="section" className="space-y-6 p-6">
       <div>
-        <h2 className="text-lg font-semibold text-white">Integrity</h2>
-        <p className="text-xs text-slate-500">
+        <h2 className="flex items-center gap-2 font-display text-lg font-semibold tracking-wide text-white">
+          <ShieldAlert className="h-5 w-5 text-hud-amber" aria-hidden="true" />
+          Integrity
+        </h2>
+        <p className="mt-1 text-xs text-slate-400">
           Only you can see this. Tab switches, leaving the window and pastes from outside the editor are recorded during the
           battle; they are hints to look into, not proof of cheating.
         </p>
@@ -33,7 +42,7 @@ export default function IntegrityPanel({ report, error, startedAt, ended, isAdmi
 
       {/* Plagiarism */}
       <div>
-        <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-400">Similar code</h3>
+        <h3 className="hud-label mb-2 !text-hud-cyan-soft">Similar code</h3>
         {!ended ? (
           <p className="text-sm text-slate-400">Submissions are compared when the battle ends.</p>
         ) : !report.plagiarismCheckedAt ? (
@@ -43,15 +52,15 @@ export default function IntegrityPanel({ report, error, startedAt, ended, isAdmi
         ) : (
           <ul className="space-y-2">
             {report.plagiarism.map((f) => (
-              <li key={f.id} className="flex flex-wrap items-center gap-3 rounded-md bg-slate-900 px-4 py-2 text-sm">
-                <span className="font-semibold tabular-nums text-red-300">{f.similarity}% similar</span>
+              <li key={f.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-hud-red/20 bg-hud-950/60 px-4 py-2.5 text-sm">
+                <SimilarityBar value={f.similarity} label={`${f.similarity}% similar`} />
                 <span className="text-white">
                   {f.playerA.name} &amp; {f.playerB.name}
                 </span>
                 <span className="text-slate-400">{LANGUAGE_LABELS[f.language] ?? f.language}</span>
                 <span className={`rounded px-2 py-0.5 text-xs ${FLAG_STATUS[f.status].className}`}>{FLAG_STATUS[f.status].label}</span>
                 {isAdmin && (
-                  <Link to={`/admin?tab=reports&flag=${f.id}`} className="ml-auto text-indigo-400 hover:underline">
+                  <Link to={`/admin?tab=reports&flag=${f.id}`} className="ml-auto text-hud-cyan-soft hover:underline">
                     Compare code
                   </Link>
                 )}
@@ -61,49 +70,46 @@ export default function IntegrityPanel({ report, error, startedAt, ended, isAdmi
         )}
       </div>
 
-      {/* Activity timeline */}
+      {/* Activity: HUD event feed */}
       <div>
-        <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-400">Suspicious activity</h3>
+        <h3 className="hud-label mb-2 !text-hud-cyan-soft">Suspicious activity</h3>
         {report.timeline.length === 0 ? (
           <p className="text-sm text-slate-400">Nothing recorded.</p>
         ) : (
           <>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs uppercase tracking-wide text-slate-500">
-                  <th className="py-1 pr-4">Time</th>
-                  <th className="py-1 pr-4">Into battle</th>
-                  <th className="py-1 pr-4">Player</th>
-                  <th className="py-1">Event</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-700/60">
-                {events.map((e) => (
-                  <tr key={e.id}>
-                    <td className="py-1.5 pr-4 tabular-nums text-slate-400">{new Date(e.at).toLocaleTimeString()}</td>
-                    <td className="py-1.5 pr-4 tabular-nums text-slate-400">{intoBattle(e.at)}</td>
-                    <td className="py-1.5 pr-4 text-white">{e.name}</td>
-                    <td className="py-1.5 text-slate-300">
+            <ol className="relative space-y-1 border-l border-hud-amber/25 pl-5 font-mono text-[13px]">
+              {events.map((e) => {
+                const Icon = EVENT_ICONS[e.type] ?? Activity
+                return (
+                  <li key={e.id} className="relative flex flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded px-2 py-1.5 hover:bg-hud-amber/5">
+                    <span aria-hidden="true" className="absolute -left-[25px] top-2.5 h-2 w-2 rounded-full bg-hud-amber shadow-[0_0_6px_rgb(251_191_36)]" />
+                    <span className="tabular-nums text-slate-400">{new Date(e.at).toLocaleTimeString()}</span>
+                    <span className="tabular-nums text-hud-cyan-soft" title="Into the battle">
+                      +{intoBattle(e.at)}
+                    </span>
+                    <span className="font-sans font-medium text-white">{e.name}</span>
+                    <span className="inline-flex items-center gap-1.5 font-sans text-amber-200">
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       {ACTIVITY_TYPES[e.type]?.label ?? e.type}
                       {e.type === 'paste' && e.chars !== null && (
-                        <span className="text-slate-500">
+                        <span className="text-slate-400">
                           {' '}
                           ({e.chars} characters, {e.lines} {e.lines === 1 ? 'line' : 'lines'})
                         </span>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </span>
+                  </li>
+                )
+              })}
+            </ol>
             {report.timeline.length > TIMELINE_SHOWN && (
-              <button onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm text-indigo-400 hover:underline">
+              <button onClick={() => setShowAll((v) => !v)} className="mt-2 text-sm text-hud-cyan-soft hover:underline">
                 {showAll ? 'Show less' : `Show all ${report.timeline.length} events`}
               </button>
             )}
           </>
         )}
       </div>
-    </section>
+    </GlassPanel>
   )
 }
