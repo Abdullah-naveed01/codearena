@@ -12,7 +12,8 @@
     "ratings:recalculate": "node src/scripts/recalculateRatings.js",
     "problems:seed": "node src/scripts/seedProblems.js",
     "problems:pool": "node src/scripts/problemPool.js",
-    "plagiarism:check": "node src/scripts/checkPlagiarism.js"
+    "plagiarism:check": "node src/scripts/checkPlagiarism.js",
+    "review:regenerate": "node src/scripts/regenerateReview.js"
   },
   "license": "ISC",
   "type": "module",

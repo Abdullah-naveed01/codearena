@@ -7,6 +7,7 @@ import { userChannel } from '../../sockets/lobby.js'
 import { holdRefill } from '../problems/problemPool.js'
 import { geminiQuotaLeft, isGeminiConfigured } from './gemini.js'
 import { reviewCode } from './codeReviewer.js'
+import { gatherReviewEvidence } from './reviewEvidence.js'
 
 /*
   AI Code Review queue (M9).
@@ -90,43 +91,58 @@ async function fail(review, reason) {
   emitReview(review)
 }
 
-async function processReview(id) {
-  const review = await AiReview.findOne({ _id: id, status: 'pending' })
-  if (!review) return // already done, or deleted
-
-  if (!isGeminiConfigured()) return fail(review, 'GEMINI_API_KEY is not set')
-  if (!geminiQuotaLeft()) return fail(review, "every Gemini model has used up today's free quota")
+/*
+  Writes (or rewrites) one review and saves it as ready. Throws an Error with the reason when it
+  cannot. Used by the queue below and by `npm run review:regenerate`.
+  1. Load the code and the problem (with its hidden tests: server only).
+  2. Gather private evidence (reviewEvidence.js): the reference solution, the player's outputs on the
+     examples and, for a Wrong Answer, the smallest failing hidden test. Re-runs the code on the judge.
+  3. One Gemini request (codeReviewer.js). beforeRequest() runs just before it (the queue's gap).
+  Returns the reviewCode() result (review, model, seconds, quick, selfCheck).
+*/
+export async function writeReview(review, { beforeRequest } = {}) {
+  if (!isGeminiConfigured()) throw new Error('GEMINI_API_KEY is not set')
+  if (!geminiQuotaLeft()) throw new Error("every Gemini model has used up today's free quota")
   const source = await loadSource(review)
-  if (!source) return fail(review, 'the submission no longer exists')
+  if (!source) throw new Error('the submission no longer exists')
   let problem
   try {
     problem = await getProblemById(review.problemId)
   } catch {
-    return fail(review, 'the problem no longer exists')
+    throw new Error('the problem no longer exists')
   }
 
-  // Keep a gap between requests (Gemini's per-minute limit)
+  const input = { problem, language: review.language, code: source.code, verdict: review.verdict, passed: review.passed, total: review.total }
+  const evidence = await gatherReviewEvidence(input)
+
+  await beforeRequest?.()
+  review.tries += 1
+  const result = await reviewCode({ ...input, evidence })
+  review.status = 'ready'
+  review.review = result.review
+  review.model = result.model
+  review.quick = result.quick
+  review.failReason = null
+  review.generatedAt = new Date()
+  await review.save()
+  return result
+}
+
+// Keep a gap between Gemini requests from the queue (Gemini's per-minute limit)
+async function waitForGap() {
   const wait = lastRequestAt + MIN_GAP_MS - Date.now()
   if (wait > 0) await sleep(wait)
   lastRequestAt = Date.now()
+}
 
-  review.tries += 1
+async function processReview(id) {
+  const review = await AiReview.findOne({ _id: id, status: 'pending' })
+  if (!review) return // already done, or deleted
+
   try {
-    const result = await reviewCode({
-      problem,
-      language: review.language,
-      code: source.code,
-      verdict: review.verdict,
-      passed: review.passed,
-      total: review.total,
-    })
-    review.status = 'ready'
-    review.review = result.review
-    review.model = result.model
-    review.failReason = null
-    review.generatedAt = new Date()
-    await review.save()
-    log(`${review.kind} review ${review._id} written by ${result.model} in ${result.seconds.toFixed(1)} s (${queue.length} waiting)`)
+    const result = await writeReview(review, { beforeRequest: waitForGap })
+    const lite = result.quick ? ', quick review' : ''
+    log(`${review.kind} review ${review._id} written by ${result.model}${lite} in ${result.seconds.toFixed(1)} s (${queue.length} waiting)`)
     emitReview(review)
   } catch (err) {
     await fail(review, err.message ?? String(err))

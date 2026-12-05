@@ -12,7 +12,8 @@ import { env } from '../../config/env.js'
 
 const API_URL = 'https://generativelanguage.googleapis.com/v1beta/models'
 const REQUEST_TIMEOUT_MS = 120_000
-const THINKING_BUDGET_TOKENS = 1024 // Gemini 2.x models: thinking is limited by a token budget
+const THINKING_BUDGET_TOKENS = { low: 1024, high: 8192 } // Gemini 2.x models: thinking is limited by a token budget
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 // retryable: whether asking again might work (a timeout or a server error),
 // as opposed to a problem that will not go away (no API key, key refused, unknown model)
@@ -30,13 +31,14 @@ export function isGeminiConfigured() {
   return Boolean(env.GEMINI_API_KEY) && env.GEMINI_API_KEY !== 'your-gemini-api-key'
 }
 
-// Gemini 2.x models take a thinking budget in tokens; Gemini 3 and later take a thinking level
-function thinkingConfig(model) {
-  return model.startsWith('gemini-2.') ? { thinkingBudget: THINKING_BUDGET_TOKENS } : { thinkingLevel: 'low' }
+// Gemini 2.x models take a thinking budget in tokens; Gemini 3 and later take a thinking level.
+// thinking: 'low' (fast) or 'high' (AI code reviews, which have to trace code by hand)
+function thinkingConfig(model, thinking) {
+  return model.startsWith('gemini-2.') ? { thinkingBudget: THINKING_BUDGET_TOKENS[thinking] } : { thinkingLevel: thinking }
 }
 
 // One request to one model. Returns the parsed JSON answer.
-async function askModel(model, prompt, schema) {
+async function askModel(model, prompt, schema, thinking = 'low') {
   let response
   try {
     response = await fetch(`${API_URL}/${model}:generateContent`, {
@@ -48,7 +50,7 @@ async function askModel(model, prompt, schema) {
           responseMimeType: 'application/json',
           responseSchema: schema,
           temperature: 1, // some variety, so "Regenerate" gives a different problem
-          thinkingConfig: thinkingConfig(model),
+          thinkingConfig: thinkingConfig(model, thinking),
         },
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -108,7 +110,15 @@ export function geminiQuotaLeft() {
   return isGeminiConfigured() && env.GEMINI_MODELS.some((m) => !(dailyQuotaUsedUntil.get(m) > Date.now()))
 }
 
-export async function generateJson(prompt, schema) {
+/*
+  options:
+    thinking: 'low' (default, fast) or 'high'
+    waitForMainMs: when the MAIN model is only briefly busy (503 overloaded, or its per-minute limit),
+      wait this long and ask it once more before moving on to the fallback models. Used by AI code
+      reviews: the lite models are much weaker at tracing code.
+  Returns { data, model, seconds, fallback } (fallback: true when a fallback model answered).
+*/
+export async function generateJson(prompt, schema, { thinking = 'low', waitForMainMs = 0 } = {}) {
   if (!isGeminiConfigured()) {
     throw new GeminiError('GEMINI_API_KEY is not set in server/.env')
   }
@@ -116,17 +126,25 @@ export async function generateJson(prompt, schema) {
   if (models.length === 0) {
     throw new GeminiError('every Gemini model has used up its daily free quota (see GEMINI_FALLBACK_MODEL in .env.example)')
   }
+  const mainModel = env.GEMINI_MODELS[0]
 
   let lastError
-  for (const model of models) {
+  let mainRetried = false
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i]
     const started = Date.now()
     try {
-      const data = await askModel(model, prompt, schema)
-      return { data, model, seconds: (Date.now() - started) / 1000 }
+      const data = await askModel(model, prompt, schema, thinking)
+      return { data, model, seconds: (Date.now() - started) / 1000, fallback: model !== mainModel }
     } catch (err) {
       lastError = err
       if (err.status !== 429 && err.status !== 503) throw err // only overload / quota moves on to the next model
-      if (err.daily) {
+      if (model === mainModel && !err.daily && waitForMainMs > 0 && !mainRetried) {
+        mainRetried = true
+        console.warn(`${err.message}; asking it once more in ${waitForMainMs / 1000} s`)
+        await sleep(waitForMainMs)
+        i -= 1 // the same model again
+      } else if (err.daily) {
         dailyQuotaUsedUntil.set(model, Date.now() + (err.retryAfterSeconds ?? 3600) * 1000)
         console.warn(`Gemini (${model}) has used up its daily free quota: skipping it until it resets`)
       } else {

@@ -28,7 +28,17 @@ export default function ReviewModal({ title, subtitle, review, onClose, onRetry,
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-700 px-6 py-4">
           <div>
-            <p className="text-xs uppercase tracking-wide text-indigo-300">✨ AI Code Review</p>
+            <p className="flex items-center gap-2 text-xs uppercase tracking-wide text-indigo-300">
+              ✨ AI Code Review
+              {review?.status === 'ready' && review.quick && (
+                <span
+                  className="rounded bg-slate-700 px-1.5 py-0.5 text-[10px] normal-case tracking-normal text-slate-300"
+                  title="The main AI model was busy or out of today's quota, so a smaller, faster model wrote this review. It may be less precise."
+                >
+                  Quick review (lite model)
+                </span>
+              )}
+            </p>
             <h2 className="text-lg font-semibold text-white">{title}</h2>
             {(subtitle || review) && (
               <p className="text-sm text-slate-400">
@@ -161,7 +171,7 @@ function ReviewContent({ content, accepted }) {
         </Section>
       )}
 
-      <p className="text-xs text-slate-500">Written by AI: it can be wrong. It never sees the hidden tests.</p>
+      <p className="text-xs text-slate-500">Written by AI: it can be wrong. It never shows the hidden tests.</p>
     </div>
   )
 }

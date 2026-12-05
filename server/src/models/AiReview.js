@@ -49,6 +49,9 @@ const aiReviewSchema = new mongoose.Schema(
     failReason: { type: String, default: null }, // for the server logs and admins; players see a plain message
     tries: { type: Number, default: 0 }, // Gemini requests spent on this review
     model: { type: String, default: null }, // which Gemini model wrote it
+    // true when a fallback (lite) model wrote it because the main model was busy or out of quota:
+    // the modal shows "Quick review (lite model)"
+    quick: { type: Boolean, default: false },
     generatedAt: { type: Date, default: null },
   },
   { timestamps: true }
@@ -74,6 +77,7 @@ aiReviewSchema.methods.toPublic = function () {
     total: this.total,
     status: this.status,
     review: this.status === 'ready' ? this.review : null,
+    quick: this.status === 'ready' && this.quick,
     generatedAt: this.generatedAt,
   }
 }
