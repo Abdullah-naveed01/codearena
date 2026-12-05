@@ -88,6 +88,13 @@ export function validateRoomSettings(input = {}) {
     settings.maxAttempts = maxAttempts
   }
 
+  const problemSource = input.problemSource ?? 'bank'
+  if (!['bank', 'ai'].includes(problemSource)) {
+    errors.problemSource = 'Problem source must be bank or ai'
+  } else {
+    settings.problemSource = problemSource
+  }
+
   const languages = input.languages ?? LANGUAGES
   if (
     !Array.isArray(languages) ||

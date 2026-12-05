@@ -5,6 +5,7 @@ import { env } from './config/env.js'
 import { connectDB } from './config/db.js'
 import { registerSockets } from './sockets/index.js'
 import { initBattleEngine, resumeBattles } from './services/battle/battleEngine.js'
+import { startPoolRefiller } from './services/problems/problemPool.js'
 
 if (!env.JWT_SECRET) {
   console.error('JWT_SECRET is missing. Add it to server/.env (see .env.example).')
@@ -25,6 +26,8 @@ initBattleEngine(io)
 await connectDB()
 // Battles that were running when the server stopped: restart their timers
 await resumeBattles()
+// Keep a few checked AI problems ready, so "New AI problem" rooms do not wait for Gemini
+startPoolRefiller()
 
 server.listen(env.PORT, () => {
   console.log(`Server running on http://localhost:${env.PORT}`)

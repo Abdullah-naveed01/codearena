@@ -1,3 +1,4 @@
+import mongoose from 'mongoose'
 import Problem from '../models/Problem.js'
 import AppError from '../utils/AppError.js'
 import { SAMPLE_PROBLEM } from './sampleProblem.js'
@@ -19,6 +20,30 @@ export async function getProblemById(id) {
     cache.set(key, { ...doc, id: key })
   }
   return cache.get(key)
+}
+
+/*
+  For the host's preview: the public fields plus the NUMBER of hidden tests, counted by MongoDB.
+  Much faster than getProblemById for the seed problems, whose large hidden tests are 1-3 MB.
+  Returns null when there is no such problem.
+*/
+export async function getProblemPreview(id) {
+  const [doc] = await Problem.aggregate([
+    { $match: { _id: new mongoose.Types.ObjectId(String(id)) } },
+    {
+      $project: {
+        title: 1, difficulty: 1, topic: 1, description: 1, inputFormat: 1, outputFormat: 1, examples: 1, starterCode: 1,
+        hiddenTestCount: { $size: { $ifNull: ['$hiddenTests', []] } },
+      },
+    },
+  ])
+  return doc ? { ...doc, id: doc._id.toString() } : null
+}
+
+// Loads a problem into the cache in the background (e.g. while the host looks at the preview),
+// so starting the battle and the first Run/Submit do not wait for it
+export function warmProblemCache(id) {
+  getProblemById(id).catch((err) => console.warn(`Could not preload problem ${id}: ${err.message}`))
 }
 
 // The problem of a room: the one the host chose before starting (see the problem preview).

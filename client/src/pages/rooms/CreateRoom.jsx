@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import FormField from '../../components/common/FormField.jsx'
 import api, { parseApiError } from '../../api/client.js'
-import { DIFFICULTIES, LANGUAGES } from '../../constants/rooms.js'
+import { DIFFICULTIES, LANGUAGES, PROBLEM_SOURCES } from '../../constants/rooms.js'
 
 function validate(form) {
   const errors = {}
@@ -32,6 +32,7 @@ export default function CreateRoom() {
     maxPlayers: '10',
     maxAttempts: '3',
     languages: LANGUAGES.map((l) => l.value),
+    problemSource: 'bank',
   })
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
@@ -67,6 +68,7 @@ export default function CreateRoom() {
           maxPlayers: Number(form.maxPlayers),
           maxAttempts: Number(form.maxAttempts),
           languages: form.languages,
+          problemSource: form.problemSource,
         },
       })
       navigate(`/rooms/${res.data.room.code}`)
@@ -123,6 +125,33 @@ export default function CreateRoom() {
                   className="sr-only"
                 />
                 {d.label}
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <span className="block text-sm font-medium text-slate-300 mb-1">Problem source</span>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {PROBLEM_SOURCES.map((s) => (
+              <label
+                key={s.value}
+                className={`cursor-pointer rounded-md border px-3 py-2 text-sm ${
+                  form.problemSource === s.value
+                    ? 'border-indigo-500 bg-indigo-500/10 text-white'
+                    : 'border-slate-600 text-slate-300'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="problemSource"
+                  value={s.value}
+                  checked={form.problemSource === s.value}
+                  onChange={handleChange}
+                  className="sr-only"
+                />
+                <span className="block font-medium">{s.label}</span>
+                <span className="block text-xs text-slate-400">{s.hint}</span>
               </label>
             ))}
           </div>

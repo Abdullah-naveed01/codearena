@@ -10,7 +10,8 @@
     "judge:test": "node src/scripts/testJudge.js",
     "problem:generate": "node src/scripts/generateProblem.js",
     "ratings:recalculate": "node src/scripts/recalculateRatings.js",
-    "problems:seed": "node src/scripts/seedProblems.js"
+    "problems:seed": "node src/scripts/seedProblems.js",
+    "problems:pool": "node src/scripts/problemPool.js"
   },
   "license": "ISC",
   "type": "module",

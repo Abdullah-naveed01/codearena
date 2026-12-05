@@ -2,6 +2,12 @@ import dotenv from 'dotenv'
 
 dotenv.config()
 
+// A whole number from the environment, or the default when it is missing or not a number
+function numberSetting(name, fallback) {
+  const value = Number.parseInt(process.env[name], 10)
+  return Number.isInteger(value) && value >= 0 ? value : fallback
+}
+
 export const env = {
   PORT: process.env.PORT || 5000,
   MONGO_URI: process.env.MONGO_URI,
@@ -14,6 +20,11 @@ export const env = {
     process.env.GEMINI_MODEL || 'gemini-3.6-flash',
     ...(process.env.GEMINI_FALLBACK_MODEL || 'gemini-flash-lite-latest,gemini-3.1-flash-lite').split(',').map((m) => m.trim()).filter(Boolean),
   ],
+  // Ready pool of AI problems (see services/problems/problemPool.js). PROBLEM_POOL_SIZE=0 turns refilling off.
+  PROBLEM_POOL_SIZE: numberSetting('PROBLEM_POOL_SIZE', 2), // problems kept ready per difficulty and topic
+  PROBLEM_POOL_TOPICS: numberSetting('PROBLEM_POOL_TOPICS', 2), // most used room topics kept ready, besides "Any"
+  PROBLEM_POOL_REFILL_MINUTES: numberSetting('PROBLEM_POOL_REFILL_MINUTES', 3), // at most one new problem this often
+  PROBLEM_POOL_DAILY_CALLS: numberSetting('PROBLEM_POOL_DAILY_CALLS', 24), // Gemini requests the pool may use per day
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
   // Code judge (M6): the Judge0 API. See .env.example for the options.
   JUDGE0_URL: process.env.JUDGE0_URL || 'https://judge0-ce.p.rapidapi.com',

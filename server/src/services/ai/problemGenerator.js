@@ -1,5 +1,5 @@
 import Problem from '../../models/Problem.js'
-import { ensureSampleProblem } from '../../problems/index.js'
+import { pickBankProblem } from '../problems/problemBank.js'
 import { normalizeOutput, runProgram } from '../judge/judge.js'
 import { GeminiError, generateJson } from './gemini.js'
 
@@ -18,7 +18,8 @@ import { GeminiError, generateJson } from './gemini.js'
     4. Save the problem in the problems collection.
   If any step fails it tries again (up to MAX_TRIES). A rejected problem is sent back to the AI with the
   reason, to be repaired (usually a wrong example output).
-  If every try fails, it falls back to a problem already saved in the database.
+  If every try fails, it falls back to a problem already saved in the database (or, with fallback: false,
+  returns no problem: rooms and the ready pool decide for themselves what to do then).
 */
 
 export const MAX_TRIES = 3
@@ -275,10 +276,10 @@ export async function buildHiddenTests(draft) {
 }
 
 // One full try: ask the AI, check, run, save. Returns the saved Problem document.
-// Logs how long the AI and the Judge0 check took.
-async function tryOnce({ topic, difficulty, createdBy, avoidTitles, rejected, tryNumber }) {
+// Logs how long the AI (Gemini) and the Judge0 check took. label: who asked, e.g. "room ABC123".
+async function tryOnce({ topic, difficulty, createdBy, avoidTitles, rejected, tryNumber, inPool, label }) {
   const ai = await generateJson(buildPrompt({ topic, difficulty, avoidTitles, rejected }), RESPONSE_SCHEMA)
-  console.log(`  try ${tryNumber}: ${ai.model} answered in ${ai.seconds.toFixed(1)} s`)
+  console.log(`  [${label}] try ${tryNumber}: Gemini (${ai.model}) answered in ${ai.seconds.toFixed(1)} s`)
 
   let draft, hiddenTests
   const judgeStarted = Date.now()
@@ -289,7 +290,7 @@ async function tryOnce({ topic, difficulty, createdBy, avoidTitles, rejected, tr
     if (err instanceof ProblemRejected) err.answer = ai.data // so the next try can repair it
     throw err
   }
-  console.log(`  try ${tryNumber}: checked on Judge0 in ${((Date.now() - judgeStarted) / 1000).toFixed(1)} s`)
+  console.log(`  [${label}] try ${tryNumber}: checked on Judge0 in ${((Date.now() - judgeStarted) / 1000).toFixed(1)} s`)
 
   return Problem.create({
     title: draft.title,
@@ -305,31 +306,28 @@ async function tryOnce({ topic, difficulty, createdBy, avoidTitles, rejected, tr
     source: 'ai',
     aiModel: ai.model,
     createdBy,
+    inPool,
   })
 }
 
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /*
-  When the AI fails: a random saved AI problem with the same topic and difficulty,
-  else one with the same difficulty, else the built-in sample problem.
-*/
-export async function pickSavedProblem({ topic, difficulty }) {
-  const sameDifficulty = { source: 'ai', difficulty }
-  const filters = [{ ...sameDifficulty, topic: { $regex: `^${escapeRegex(topic)}$`, $options: 'i' } }, sameDifficulty]
-  for (const filter of filters) {
-    const [picked] = await Problem.aggregate([{ $match: filter }, { $sample: { size: 1 } }, { $project: { _id: 1 } }])
-    if (picked) return picked._id
-  }
-  return (await ensureSampleProblem())._id
-}
-
-/*
-  Make a problem for a room. Never throws because of the AI: if it fails MAX_TRIES times
+  Make a new AI problem. Never throws because of the AI: if it fails MAX_TRIES times
   (or cannot work at all, e.g. no API key), a saved problem is used instead.
-  Returns { problemId, generated, tries, failReason }.
+  Returns { problemId, generated, tries, failReason, seconds }.
+  Options:
+    inPool: save the new problem in the ready pool (services/problems/problemPool.js)
+    fallback: false = return problemId null when the AI fails, instead of picking a saved problem
+    label: shown in the logs, so it is clear who asked (a room, the pool, the command line)
 */
-export async function generateProblem({ topic = 'Any', difficulty = 'medium', createdBy = null }) {
+export async function generateProblem({
+  topic = 'Any',
+  difficulty = 'medium',
+  createdBy = null,
+  inPool = false,
+  fallback = true,
+  label = 'generator',
+}) {
+  const started = Date.now()
   // Recent titles for this topic and difficulty, so "Regenerate" does not repeat itself
   const recent = await Problem.find({ source: 'ai', topic, difficulty }).sort({ createdAt: -1 }).limit(10).select('title')
   const avoidTitles = recent.map((p) => p.title)
@@ -341,11 +339,12 @@ export async function generateProblem({ topic = 'Any', difficulty = 'medium', cr
     const tryStarted = Date.now()
     const tookSeconds = () => ((Date.now() - tryStarted) / 1000).toFixed(1)
     try {
-      const problem = await tryOnce({ topic, difficulty, createdBy, avoidTitles, rejected, tryNumber: tries })
-      console.log(`AI problem "${problem.title}" generated (try ${tries}, ${tookSeconds()} s)`)
-      return { problemId: problem._id, generated: true, tries, failReason: null }
+      const problem = await tryOnce({ topic, difficulty, createdBy, avoidTitles, rejected, tryNumber: tries, inPool, label })
+      const seconds = (Date.now() - started) / 1000
+      console.log(`  [${label}] AI problem "${problem.title}" generated (try ${tries}, ${seconds.toFixed(1)} s in total)`)
+      return { problemId: problem._id, generated: true, tries, failReason: null, seconds }
     } catch (err) {
-      console.warn(`AI problem generation, try ${tries} failed after ${tookSeconds()} s: ${err.message}`)
+      console.warn(`  [${label}] AI problem, try ${tries} failed after ${tookSeconds()} s: ${err.message}`)
       rejected = { reason: err.message, answer: err.answer ?? null }
       // Only a bad problem or a temporary Gemini error is worth another try. A missing or refused
       // API key or a Judge0 outage will fail again the same way.
@@ -356,6 +355,9 @@ export async function generateProblem({ topic = 'Any', difficulty = 'medium', cr
     }
   }
 
-  const problemId = await pickSavedProblem({ topic, difficulty })
-  return { problemId, generated: false, tries, failReason: rejected?.reason ?? null }
+  const seconds = (Date.now() - started) / 1000
+  const failReason = rejected?.reason ?? null
+  if (!fallback) return { problemId: null, generated: false, tries, failReason, seconds }
+  const saved = await pickBankProblem({ topic, difficulty })
+  return { problemId: saved._id, generated: false, tries, failReason, seconds }
 }

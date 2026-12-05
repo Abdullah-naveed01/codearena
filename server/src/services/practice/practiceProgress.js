@@ -8,7 +8,7 @@ import PracticeSubmission from '../../models/PracticeSubmission.js'
 export async function practiceProgress(userId) {
   const [solvedIds, totals, submissions] = await Promise.all([
     PracticeSubmission.distinct('problem', { user: userId, verdict: 'accepted' }),
-    Problem.aggregate([{ $group: { _id: '$difficulty', count: { $sum: 1 } } }]),
+    Problem.aggregate([{ $match: { inPool: { $ne: true } } }, { $group: { _id: '$difficulty', count: { $sum: 1 } } }]),
     PracticeSubmission.countDocuments({ user: userId }),
   ])
   const solvedProblems = await Problem.find({ _id: { $in: solvedIds } }).select('difficulty').lean()

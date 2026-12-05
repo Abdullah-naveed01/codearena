@@ -102,6 +102,12 @@ function retryDelaySeconds(data) {
 // Free keys get about 20 requests per model per day, so this avoids wasting calls (and time) on them.
 const dailyQuotaUsedUntil = new Map()
 
+// Whether the AI can be asked at all right now: a key is set and some model still has daily quota left.
+// The ready pool checks this so it never spends requests that are sure to fail.
+export function geminiQuotaLeft() {
+  return isGeminiConfigured() && env.GEMINI_MODELS.some((m) => !(dailyQuotaUsedUntil.get(m) > Date.now()))
+}
+
 export async function generateJson(prompt, schema) {
   if (!isGeminiConfigured()) {
     throw new GeminiError('GEMINI_API_KEY is not set in server/.env')

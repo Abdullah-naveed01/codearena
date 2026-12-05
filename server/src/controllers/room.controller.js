@@ -13,8 +13,8 @@ import {
   lobbyChannel,
   userChannel,
 } from '../sockets/lobby.js'
-import { generateProblem } from '../services/ai/problemGenerator.js'
-import { getProblemById, toPublicProblem } from '../problems/index.js'
+import { chooseRoomProblem, prepareRoomProblem } from '../services/problems/roomProblem.js'
+import { getProblemPreview, toPublicProblem, warmProblemCache } from '../problems/index.js'
 import {
   createBattle,
   emitBattleUpdate,
@@ -52,8 +52,8 @@ export async function createRoom(req, res) {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       const room = await Room.create({ code: generateRoomCode(), host: req.user._id, settings })
-      // Start writing the problem now, while players join (M4). Not awaited: the room is ready at once.
-      startGeneration(room, req.user._id).catch((err) => console.error(`Problem generation for room ${room.code} failed:`, err))
+      // Choose the problem now, while players join (M4). Not awaited: the room is ready at once.
+      prepareRoomProblem(room, req.user._id).catch((err) => console.error(`Choosing a problem for room ${room.code} failed:`, err))
       const populated = await findRoomByCode(room.code)
       return sendRoom(req, res, populated, 201)
     } catch (err) {
@@ -236,38 +236,12 @@ export async function unkickPlayer(req, res) {
 }
 
 /*
-  Problem generation (M4). It starts in the background as soon as a room is created, so the problem
-  is usually ready by the time the host clicks Start Battle. The result is saved in the room
-  (previewProblem + previewNotice).
-  generations: the generation running right now for each room code. A running generation always
-  ends with a problem the host has not seen yet, so a preview request simply waits for it.
+  POST /api/rooms/:code/problem/preview  { regenerate?, source? }  (only this room's host, before the battle)
+  Returns the room's problem for the host to look at. It was chosen in the background when the room
+  was created (services/problems/roomProblem.js), so this is usually instant.
+  regenerate: true picks a new one: source 'ai' (default) a new AI problem, 'bank' another saved problem.
+  origin: 'ai' or 'bank'; notice: why a saved problem is shown when the AI was asked (too slow or failed).
 */
-const generations = new Map()
-
-function startGeneration(room, createdBy) {
-  if (!generations.has(room.code)) {
-    const job = (async () => {
-      const { problemId, generated, failReason } = await generateProblem({
-        topic: room.settings.topic,
-        difficulty: room.settings.difficulty,
-        createdBy,
-      })
-      const notice = generated
-        ? null
-        : `The AI could not make a valid problem${failReason ? ` (${failReason})` : ''}, so a saved problem was picked instead.`
-      // Only while the room is still waiting: a late result must not change a battle that has started
-      await Room.updateOne({ _id: room._id, status: 'waiting' }, { previewProblem: problemId, previewNotice: notice })
-      return { problemId, notice }
-    })().finally(() => generations.delete(room.code))
-    generations.set(room.code, job)
-  }
-  return generations.get(room.code)
-}
-
-// POST /api/rooms/:code/problem/preview  { regenerate? }  (only this room's host, before the battle)
-// Returns the room's problem for the host to look at: the one generated in the background
-// (waiting for it if it is not ready yet), or a new one when regenerate is true.
-// If the AI fails, a saved problem is picked and the notice says why.
 export async function previewProblem(req, res) {
   const room = await loadRoom(req.params.code)
 
@@ -278,20 +252,20 @@ export async function previewProblem(req, res) {
     throw new AppError(400, 'This battle has already started or the room is closed')
   }
 
-  let preview
-  if (generations.has(room.code)) {
-    preview = await generations.get(room.code) // still being generated: wait for it
-  } else if (room.previewProblem && !req.body?.regenerate) {
-    preview = { problemId: room.previewProblem, notice: room.previewNotice } // ready
-  } else {
-    preview = await startGeneration(room, req.user._id) // Regenerate (or nothing was generated yet)
-  }
+  const preview = await chooseRoomProblem(room, {
+    regenerate: req.body?.regenerate === true,
+    source: req.body?.source === 'bank' ? 'bank' : 'ai',
+    createdBy: req.user._id,
+  })
 
-  const problem = await getProblemById(preview.problemId)
+  const problem = await getProblemPreview(preview.problemId) // without the (large) hidden tests
+  if (!problem) throw new AppError(500, 'The chosen problem is missing from the database')
+  warmProblemCache(preview.problemId) // the full problem, ready for "Use this problem"
   res.json({
     problem: toPublicProblem(problem),
-    hiddenTestCount: problem.hiddenTests.length, // only the number: the tests stay on the server
-    generated: !preview.notice, // false: the AI failed and a saved problem was picked
+    hiddenTestCount: problem.hiddenTestCount, // only the number: the tests stay on the server
+    origin: preview.origin, // 'ai': a new AI problem, 'bank': a saved problem
+    generated: preview.origin === 'ai',
     notice: preview.notice,
   })
 }

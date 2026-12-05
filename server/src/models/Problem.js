@@ -53,10 +53,14 @@ const problemSchema = new mongoose.Schema(
     aiModel: { type: String, default: null }, // which Gemini model wrote it
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }, // the host
     timesUsed: { type: Number, default: 0 }, // battles that used it
+    // Ready pool (services/problems/problemPool.js): a checked AI problem nobody has seen yet, kept for the
+    // next room that asks for an AI problem. Hidden from Practice until a room takes it out of the pool.
+    inPool: { type: Boolean, default: false },
   },
   { timestamps: true }
 )
 
 problemSchema.index({ source: 1, difficulty: 1, topic: 1 })
+problemSchema.index({ inPool: 1, difficulty: 1 })
 
 export default mongoose.model('Problem', problemSchema)

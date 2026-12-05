@@ -40,7 +40,8 @@ async function solvedProblemIds(userId) {
 // The problem for :id, if it may be practised.
 // 404: no such problem. 409: it is in use in a battle right now (the arena shows a message for each).
 async function loadPracticeProblem(rawId) {
-  if (!mongoose.isValidObjectId(rawId) || !(await Problem.exists({ _id: rawId }))) {
+  // Pool problems (not used by any room yet) stay secret until a battle uses them
+  if (!mongoose.isValidObjectId(rawId) || !(await Problem.exists({ _id: rawId, inPool: { $ne: true } }))) {
     throw new AppError(404, 'Problem not found')
   }
   if ((await blockedProblemIds()).has(rawId)) {
@@ -52,7 +53,7 @@ async function loadPracticeProblem(rawId) {
 // Every problem that can be practised, newest first, with "solved" for this user (no secret fields)
 async function practiceList(userId) {
   const [problems, blocked, solved] = await Promise.all([
-    Problem.find().select('title difficulty topic source createdAt').sort({ createdAt: -1 }).lean(),
+    Problem.find({ inPool: { $ne: true } }).select('title difficulty topic source createdAt').sort({ createdAt: -1 }).lean(),
     blockedProblemIds(),
     solvedProblemIds(userId),
   ])

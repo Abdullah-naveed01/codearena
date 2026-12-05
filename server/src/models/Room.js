@@ -3,6 +3,9 @@ import mongoose from 'mongoose'
 export const DIFFICULTIES = ['easy', 'medium', 'hard']
 export const LANGUAGES = ['javascript', 'python', 'cpp']
 export const ROOM_STATUSES = ['waiting', 'live', 'ended']
+// Where the room's problem comes from: 'bank' = a saved problem, at once; 'ai' = a new AI problem
+// (from the ready pool when one is there, otherwise written now, with a saved problem after 20 s)
+export const PROBLEM_SOURCES = ['bank', 'ai']
 
 const settingsSchema = new mongoose.Schema(
   {
@@ -11,6 +14,7 @@ const settingsSchema = new mongoose.Schema(
     timeLimit: { type: Number, min: 5, max: 120, default: 30 }, // minutes
     maxPlayers: { type: Number, min: 2, max: 50, default: 10 },
     maxAttempts: { type: Number, min: 1, max: 10, default: 3 }, // Submit attempts per player (Run is free)
+    problemSource: { type: String, enum: PROBLEM_SOURCES, default: 'bank' },
     languages: {
       type: [{ type: String, enum: LANGUAGES }],
       default: () => [...LANGUAGES],
@@ -35,6 +39,9 @@ const roomSchema = new mongoose.Schema(
     // M4: the problem the host is looking at in the preview, and the one the battle uses once started
     previewProblem: { type: mongoose.Schema.Types.ObjectId, ref: 'Problem', default: null },
     previewNotice: { type: String, default: null }, // set when the AI failed and a saved problem was picked
+    previewOrigin: { type: String, enum: ['ai', 'bank', null], default: null }, // a new AI problem, or a saved one
+    previewSeen: { type: Boolean, default: false }, // the host has been shown the preview problem
+
     problem: { type: mongoose.Schema.Types.ObjectId, ref: 'Problem', default: null },
   },
   { timestamps: true }

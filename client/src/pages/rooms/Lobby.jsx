@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
 import api, { parseApiError } from '../../api/client.js'
 import { getSocket } from '../../socket/socket.js'
-import { DIFFICULTY_STYLES, LANGUAGE_LABELS } from '../../constants/rooms.js'
+import { DIFFICULTY_STYLES, LANGUAGE_LABELS, PROBLEM_SOURCE_LABELS } from '../../constants/rooms.js'
 import ProblemPreviewModal from '../../components/battle/ProblemPreviewModal.jsx'
 import KickedPlayers from '../../components/rooms/KickedPlayers.jsx'
 
@@ -21,8 +21,9 @@ export default function Lobby() {
   const [busy, setBusy] = useState(false)
   // Problem preview (host only, M4)
   const [previewOpen, setPreviewOpen] = useState(false)
-  const [preview, setPreview] = useState(null) // { problem, hiddenTestCount, generated, notice }
-  const [generating, setGenerating] = useState(false)
+  const [preview, setPreview] = useState(null) // { problem, hiddenTestCount, origin, notice }
+  // What the preview is waiting for: null, 'open' (the room's problem), 'ai' (Regenerate) or 'bank' (another saved one)
+  const [loading, setLoading] = useState(null)
   const [starting, setStarting] = useState(false)
   const [previewError, setPreviewError] = useState('')
   const isHost = room?.host.id === user.id
@@ -142,26 +143,29 @@ export default function Lobby() {
     }
   }
 
-  // M4: "Start Battle" first shows the host the room's problem (written by the AI and checked on Judge0).
-  // The server starts generating it when the room is created, so it is usually ready already.
-  // regenerate: ask for a new one. Only "Use this problem" actually starts the battle.
-  const loadPreview = async (regenerate = false) => {
-    setGenerating(true)
+  // M4: "Start Battle" first shows the host the room's problem. The server chose it when the room was
+  // created (saved problem, or AI problem from the ready pool), so it is usually there at once.
+  // kind: 'open' = the room's problem, 'ai' = Regenerate (new AI problem), 'bank' = another saved problem.
+  // Only "Use this problem" actually starts the battle.
+  const loadPreview = async (kind) => {
+    setLoading(kind)
     setPreviewError('')
     try {
-      const { data } = await api.post(`/rooms/${room.code}/problem/preview`, { regenerate })
+      const body = kind === 'open' ? {} : { regenerate: true, source: kind }
+      const { data } = await api.post(`/rooms/${room.code}/problem/preview`, body)
       setPreview(data)
     } catch (err) {
       setPreviewError(parseApiError(err).message)
     } finally {
-      setGenerating(false)
+      setLoading(null)
     }
   }
 
-  // Reopening after Cancel shows the same problem (or the generation still running)
+  // Asks the server every time (it is fast): it swaps the problem if a player who joined since has
+  // already seen it. Reopening after Cancel otherwise shows the same problem.
   const openPreview = () => {
     setPreviewOpen(true)
-    if (!preview && !generating) loadPreview()
+    if (!loading) loadPreview('open')
   }
 
   // The server marks the room live and broadcasts battle:started, which moves the players to the arena.
@@ -193,11 +197,13 @@ export default function Lobby() {
       {isHost && previewOpen && (
         <ProblemPreviewModal
           preview={preview}
-          generating={generating}
+          loading={loading}
+          aiRoom={settings.problemSource === 'ai'}
           starting={starting}
           error={previewError}
           onUse={startBattle}
-          onRegenerate={() => loadPreview(true)}
+          onRegenerate={() => loadPreview('ai')}
+          onOtherSaved={() => loadPreview('bank')}
           onClose={() => setPreviewOpen(false)}
         />
       )}
@@ -261,6 +267,10 @@ export default function Lobby() {
               <dd className={`capitalize font-medium ${DIFFICULTY_STYLES[settings.difficulty]}`}>
                 {settings.difficulty}
               </dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-slate-400">Problem</dt>
+              <dd className="text-white">{PROBLEM_SOURCE_LABELS[settings.problemSource ?? 'bank']}</dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-slate-400">Time limit</dt>
