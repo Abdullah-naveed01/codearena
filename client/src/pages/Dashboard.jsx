@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../hooks/useAuth.js'
 import api, { parseApiError } from '../api/client.js'
+import { getSocket } from '../socket/socket.js'
 import { ROOM_CODE_REGEX } from '../constants/rooms.js'
 import { formatRatingChange, ratingChangeColor } from '../utils/format.js'
 
@@ -19,15 +20,32 @@ export default function Dashboard() {
   const [joining, setJoining] = useState(false)
   // { active: { code, asHost } | null, recent: [...] } from GET /battles/mine
   const [battles, setBattles] = useState(null)
+  // { code, live }: a host let this user back into a room they were removed from (M11)
+  const [allowedBack, setAllowedBack] = useState(null)
 
   // Fresh rating, a battle to rejoin, and recent results
-  useEffect(() => {
-    refreshUser()
+  const loadBattles = useCallback(() => {
     api
       .get('/battles/mine')
       .then((res) => setBattles(res.data))
       .catch(() => setBattles({ active: null, recent: [] }))
-  }, [refreshUser])
+  }, [])
+  useEffect(() => {
+    refreshUser()
+    loadBattles()
+  }, [refreshUser, loadBattles])
+
+  // "Allow back": during a battle the "battle in progress" box appears with a Rejoin button;
+  // for a waiting room a link to join it again
+  useEffect(() => {
+    const socket = getSocket()
+    const onAllowedBack = (p) => {
+      setAllowedBack(p)
+      if (p.live) loadBattles()
+    }
+    socket.on('room:allowed_back', onAllowedBack)
+    return () => socket.off('room:allowed_back', onAllowedBack)
+  }, [loadBattles])
   const lastChange = battles?.recent[0]?.ratingChange
 
   const handleLogout = () => {
@@ -56,7 +74,21 @@ export default function Dashboard() {
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-12 space-y-6">
-      {notice && (
+      {allowedBack && !allowedBack.live && (
+        <div className="rounded-xl bg-green-500/10 border border-green-500/40 px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+          <p className="text-green-300">
+            The host let you back into room <span className="font-mono text-white">{allowedBack.code}</span>.
+          </p>
+          <Link
+            to={`/rooms/${allowedBack.code}`}
+            className="rounded-md bg-green-600 hover:bg-green-500 px-5 py-2 font-medium text-white"
+          >
+            Join again
+          </Link>
+        </div>
+      )}
+
+      {notice && !allowedBack && (
         <div className="rounded-md bg-yellow-500/15 border border-yellow-500/40 px-4 py-3 text-yellow-200">
           {notice}
         </div>
@@ -126,6 +158,14 @@ export default function Dashboard() {
             >
               Create Room
             </Link>
+            <div className="mt-3 flex gap-4 text-sm">
+              <Link to="/my-rooms" className="text-indigo-400 hover:underline">
+                My Rooms
+              </Link>
+              <Link to="/analytics" className="text-indigo-400 hover:underline">
+                Class analytics
+              </Link>
+            </div>
           </div>
         )}
 

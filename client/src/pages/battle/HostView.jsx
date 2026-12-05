@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
 import useBattle from '../../hooks/useBattle.js'
@@ -7,8 +7,14 @@ import { PLAYER_STATUS } from '../../constants/battle.js'
 import { VERDICTS } from '../../constants/verdicts.js'
 import { formatDuration } from '../../utils/format.js'
 import CountdownTimer from '../../components/battle/CountdownTimer.jsx'
+import ExportButtons from '../../components/battle/ExportButtons.jsx'
+import KickedPlayers from '../../components/rooms/KickedPlayers.jsx'
 
-// What the host sees during the battle: every player's live status and score, with kick and end buttons
+// The live code viewer brings in the Monaco editor: loaded only when the host first opens it
+const SpectatePanel = lazy(() => import('../../components/battle/SpectatePanel.jsx'))
+
+// What the host sees during the battle: every player's live status and score, with kick and end buttons.
+// M11: click a player to watch their code live; export the standings; let removed players back in.
 export default function HostView() {
   const { code: rawCode } = useParams()
   const roomCode = rawCode.toUpperCase()
@@ -18,6 +24,9 @@ export default function HostView() {
   const [ending, setEnding] = useState(false)
   const [expired, setExpired] = useState(false) // the timer reached zero
   const handleExpire = useCallback(() => setExpired(true), [])
+  const [watchingId, setWatchingId] = useState(null) // the player whose code is open
+  const [kickedVersion, setKickedVersion] = useState(0) // reloads the removed players list
+  const closeSpectate = useCallback(() => setWatchingId(null), [])
 
   if (error) {
     return (
@@ -40,6 +49,8 @@ export default function HostView() {
   const live = battle.status === 'live' && !expired
   const players = battle.leaderboard
   const count = (status) => players.filter((p) => p.status === status).length
+  // Gone from the leaderboard (kicked): the panel closes
+  const watching = players.find((p) => p.userId === watchingId) ?? null
 
   const endBattle = async () => {
     if (!window.confirm('End the battle now for everyone? Their latest code will be submitted.')) return
@@ -57,6 +68,7 @@ export default function HostView() {
     if (!window.confirm(`Remove ${player.name} from the battle? They will not appear in the results.`)) return
     try {
       await api.post(`/rooms/${roomCode}/kick`, { userId: player.userId })
+      setKickedVersion((n) => n + 1)
     } catch (err) {
       setActionError(parseApiError(err).message)
     }
@@ -84,7 +96,8 @@ export default function HostView() {
             {count('coding')} still coding
           </p>
         </div>
-        <div className="flex items-center gap-6">
+        <div className="flex flex-wrap items-center gap-6">
+          <ExportButtons roomCode={roomCode} onError={setActionError} />
           <CountdownTimer endsAt={battle.endsAt} clockOffset={clockOffset} onExpire={handleExpire} />
           <button
             onClick={endBattle}
@@ -112,7 +125,12 @@ export default function HostView() {
           </thead>
           <tbody className="divide-y divide-slate-700/60">
             {players.map((p) => (
-              <tr key={p.userId}>
+              <tr
+                key={p.userId}
+                onClick={() => setWatchingId(p.userId)}
+                title="Click to watch this player's code live"
+                className={`cursor-pointer ${p.userId === watchingId ? 'bg-indigo-500/15' : 'hover:bg-slate-700/50'}`}
+              >
                 <td className="px-4 py-3 font-mono text-slate-400">#{p.rank}</td>
                 <td className="px-4 py-3">
                   <span className="flex items-center gap-2">
@@ -126,6 +144,7 @@ export default function HostView() {
                       target="_blank"
                       rel="noreferrer"
                       title="Open profile in a new tab"
+                      onClick={(e) => e.stopPropagation()}
                       className="text-white hover:text-indigo-300 hover:underline"
                     >
                       {p.name}
@@ -147,9 +166,21 @@ export default function HostView() {
                 <td className="px-4 py-3 text-slate-300 tabular-nums">
                   {p.attempts}/{battle.maxAttempts}
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-4 py-3 text-right whitespace-nowrap">
                   <button
-                    onClick={() => kick(p)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setWatchingId(p.userId)
+                    }}
+                    className="mr-2 rounded-md border border-indigo-500/50 text-indigo-300 hover:bg-indigo-500/15 px-3 py-1"
+                  >
+                    Watch code
+                  </button>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      kick(p)
+                    }}
                     disabled={battle.status !== 'live'}
                     className="rounded-md border border-red-500/50 text-red-300 hover:bg-red-500/15 disabled:opacity-40 px-3 py-1"
                   >
@@ -162,6 +193,23 @@ export default function HostView() {
         </table>
         {players.length === 0 && <p className="p-6 text-slate-400 text-sm">No players left in this battle.</p>}
       </div>
+      {players.length > 0 && (
+        <p className="text-xs text-slate-500">Click a player to watch their code live (read-only; it updates a moment after they stop typing).</p>
+      )}
+
+      <KickedPlayers roomCode={roomCode} live={battle.status === 'live'} refreshKey={kickedVersion} onError={setActionError} />
+
+      {watching && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-y-0 right-0 z-40 w-full max-w-3xl border-l border-slate-700 bg-slate-900 p-6 text-slate-400">
+              Loading code viewer...
+            </div>
+          }
+        >
+          <SpectatePanel roomCode={roomCode} player={watching} onClose={closeSpectate} />
+        </Suspense>
+      )}
     </div>
   )
 }

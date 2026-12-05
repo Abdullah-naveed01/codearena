@@ -5,6 +5,7 @@ import api, { parseApiError } from '../../api/client.js'
 import { getSocket } from '../../socket/socket.js'
 import { DIFFICULTY_STYLES, LANGUAGE_LABELS } from '../../constants/rooms.js'
 import ProblemPreviewModal from '../../components/battle/ProblemPreviewModal.jsx'
+import KickedPlayers from '../../components/rooms/KickedPlayers.jsx'
 
 export default function Lobby() {
   const { code: rawCode } = useParams()
@@ -25,6 +26,7 @@ export default function Lobby() {
   const [starting, setStarting] = useState(false)
   const [previewError, setPreviewError] = useState('')
   const isHost = room?.host.id === user.id
+  const [kickedVersion, setKickedVersion] = useState(0) // reloads the removed players list (M11)
 
   // 1. Load the room. Opening a shared link to a room you are not in joins it automatically.
   useEffect(() => {
@@ -180,6 +182,7 @@ export default function Lobby() {
     if (!window.confirm(`Remove ${player.name} from the room?`)) return
     try {
       await api.post(`/rooms/${room.code}/kick`, { userId: player.id })
+      setKickedVersion((n) => n + 1)
     } catch (err) {
       setLiveError(parseApiError(err).message)
     }
@@ -329,6 +332,8 @@ export default function Lobby() {
           )}
         </div>
       </div>
+
+      {isHost && <KickedPlayers roomCode={room.code} live={false} refreshKey={kickedVersion} onError={setLiveError} />}
     </div>
   )
 }

@@ -386,9 +386,10 @@ async function recordSubmission({ battle, userId, language, code, result, auto, 
   )
 }
 
-// Save the code in a player's editor (sent every few seconds while they type)
+// Save the code in a player's editor (sent every few seconds while they type).
+// Returns true if it was saved (the player is in a battle that is still running).
 export async function saveDraft(roomCode, userId, language, code) {
-  await Battle.updateOne(
+  const result = await Battle.updateOne(
     {
       code: roomCode,
       status: 'live',
@@ -397,6 +398,38 @@ export async function saveDraft(roomCode, userId, language, code) {
     },
     { $set: { 'participants.$.draft': { language, code, savedAt: new Date() } } }
   )
+  return result.matchedCount === 1
+}
+
+/*
+  M11 "Allow back" during a running battle: put a kicked player back into the battle.
+  Kicking removed their leaderboard entry, but their submissions are still saved, so their used
+  attempts and best result are rebuilt from those: being kicked and let back in never gives
+  anyone extra attempts. Returns false if the battle is no longer running (or they are already in it).
+*/
+export async function readmitPlayer(battle, user) {
+  const submissions = await Submission.find({ battle: battle._id, user: user._id })
+    .select('verdict passed language submittedAt')
+    .sort({ submittedAt: 1 })
+  // Same rule as recordSubmission: more tests passed is better; among equals the earliest counts
+  let best = null
+  for (const s of submissions) {
+    if (!best || s.passed > best.passed) best = s
+  }
+  const participant = {
+    user: user._id,
+    name: user.name,
+    submissions: submissions.length,
+    bestPassed: best?.passed ?? 0,
+    bestVerdict: best?.verdict ?? null,
+    bestAt: best?.submittedAt ?? null,
+    bestLanguage: best?.language ?? null,
+  }
+  const added = await Battle.updateOne(
+    { _id: battle._id, status: 'live', 'participants.user': { $ne: user._id } },
+    { $push: { participants: participant } }
+  )
+  return added.modifiedCount === 1
 }
 
 /* ---------- Server start ---------- */

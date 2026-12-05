@@ -2,6 +2,7 @@ import mongoose from 'mongoose'
 import Room from '../models/Room.js'
 import Battle from '../models/Battle.js'
 import Problem from '../models/Problem.js'
+import User from '../models/User.js'
 import AppError from '../utils/AppError.js'
 import { generateRoomCode, normalizeRoomCode, ROOM_CODE_REGEX } from '../utils/roomCode.js'
 import { validateRoomSettings } from '../utils/validators.js'
@@ -14,7 +15,13 @@ import {
 } from '../sockets/lobby.js'
 import { generateProblem } from '../services/ai/problemGenerator.js'
 import { getProblemById, toPublicProblem } from '../problems/index.js'
-import { createBattle, emitBattleUpdate, endIfEveryoneDone } from '../services/battle/battleEngine.js'
+import {
+  createBattle,
+  emitBattleUpdate,
+  endIfEveryoneDone,
+  findBattle,
+  readmitPlayer,
+} from '../services/battle/battleEngine.js'
 
 // Read and check the :code in the URL, then load the room (404 if missing)
 async function loadRoom(rawCode) {
@@ -176,6 +183,56 @@ export async function kickPlayer(req, res) {
   }
 
   res.json({ message: 'Player removed' })
+}
+
+// GET /api/rooms/:code/kicked  (only this room's host, M11)
+// The players the host removed. Only the host sees this list, so it is not part of the lobby updates.
+export async function getKickedPlayers(req, res) {
+  const room = await loadRoom(req.params.code)
+  if (!room.isHost(req.user._id)) {
+    throw new AppError(403, 'Only the host can see removed players')
+  }
+  const users = await User.find({ _id: { $in: room.kickedPlayers } }).select('name rating')
+  res.json({ players: users.map((u) => ({ id: u._id.toString(), name: u.name, rating: u.rating })) })
+}
+
+/*
+  POST /api/rooms/:code/unkick  { userId }  (only this room's host, M11: "Allow back")
+  - Waiting room: the player may join again with the room code.
+  - Running battle: the player goes straight back into the battle, with the attempts they had
+    already used and their best result (see readmitPlayer), and can open the arena again.
+*/
+export async function unkickPlayer(req, res) {
+  const room = await loadRoom(req.params.code)
+  const io = req.app.get('io')
+  if (!room.isHost(req.user._id)) {
+    throw new AppError(403, 'Only the host can let players back in')
+  }
+  const playerId = req.body?.userId
+  if (!mongoose.isValidObjectId(playerId) || !room.kickedPlayers.some((id) => id.equals(playerId))) {
+    throw new AppError(404, 'That player was not removed from this room')
+  }
+  if (room.status === 'ended') {
+    throw new AppError(400, 'This room is closed')
+  }
+
+  if (room.status === 'live') {
+    const battle = await findBattle({ room: room._id })
+    const user = await User.findById(playerId).select('name')
+    if (!battle || !user || !(await readmitPlayer(battle, user))) {
+      throw new AppError(400, 'The battle is ending: players can no longer be let back in')
+    }
+    await Room.updateOne({ _id: room._id }, { $pull: { kickedPlayers: playerId }, $addToSet: { players: playerId } })
+  } else {
+    await Room.updateOne({ _id: room._id }, { $pull: { kickedPlayers: playerId } })
+  }
+
+  // Tell the player (their dashboard shows a link back to the room)
+  io.to(userChannel(playerId)).emit('room:allowed_back', { code: room.code, live: room.status === 'live' })
+  await emitLobbyUpdate(io, room.code)
+  if (room.status === 'live') await emitBattleUpdate(room.code)
+
+  res.json({ message: room.status === 'live' ? 'The player is back in the battle' : 'The player can join again' })
 }
 
 /*

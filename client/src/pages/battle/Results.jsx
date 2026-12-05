@@ -4,6 +4,7 @@ import useAuth from '../../hooks/useAuth.js'
 import api, { parseApiError } from '../../api/client.js'
 import { VERDICTS } from '../../constants/verdicts.js'
 import { formatDuration, formatRatingChange, ratingChangeColor } from '../../utils/format.js'
+import ExportButtons from '../../components/battle/ExportButtons.jsx'
 
 const END_REASONS = {
   time_up: 'time ran out',
@@ -20,6 +21,7 @@ export default function Results() {
   const { user, refreshUser } = useAuth()
   const [battle, setBattle] = useState(null)
   const [error, setError] = useState('')
+  const [exportError, setExportError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -62,9 +64,14 @@ export default function Results() {
   }
 
   const me = battle.leaderboard.find((p) => p.userId === user.id)
+  // The host (and admins) can download the results as CSV or Excel (M11)
+  const canExport = battle.hostId === user.id || user.role === 'admin'
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-10 space-y-6">
+      {exportError && (
+        <p className="rounded-md bg-red-500/15 border border-red-500/40 px-4 py-3 text-red-300">{exportError}</p>
+      )}
       <div className="bg-slate-800 rounded-xl p-6 shadow-lg flex flex-wrap items-center justify-between gap-6">
         <div>
           <p className="text-xs uppercase tracking-wide text-slate-500">Results · Room {battle.code}</p>
@@ -96,6 +103,7 @@ export default function Results() {
             </div>
           </div>
         )}
+        {canExport && <ExportButtons roomCode={roomCode} onError={setExportError} />}
       </div>
 
       <div className="bg-slate-800 rounded-xl shadow-lg overflow-x-auto">

@@ -13,6 +13,7 @@ import Results from './pages/battle/Results.jsx'
 import GlobalLeaderboard from './pages/GlobalLeaderboard.jsx'
 import PracticeList from './pages/practice/PracticeList.jsx'
 import { loadPracticeArena } from './pages/practice/loadPracticeArena.js'
+import MyRooms from './pages/host/MyRooms.jsx'
 
 // Loaded only when a battle opens: the Monaco editor is large, so other pages stay fast
 const BattleArena = lazy(() => import('./pages/battle/BattleArena.jsx'))
@@ -20,6 +21,8 @@ const BattleArena = lazy(() => import('./pages/battle/BattleArena.jsx'))
 const Profile = lazy(() => import('./pages/profile/Profile.jsx'))
 // The practice arena uses the Monaco editor too
 const PracticeArena = lazy(loadPracticeArena)
+// Class analytics uses Recharts too
+const ClassAnalytics = lazy(() => import('./pages/host/ClassAnalytics.jsx'))
 
 export default function App() {
   return (
@@ -67,6 +70,16 @@ export default function App() {
         {/* Only hosts */}
         <Route element={<ProtectedRoute roles={['host']} />}>
           <Route path="/rooms/new" element={<CreateRoom />} />
+          {/* M11 Teacher dashboard */}
+          <Route path="/my-rooms" element={<MyRooms />} />
+          <Route
+            path="/analytics"
+            element={
+              <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading analytics...</p>}>
+                <ClassAnalytics />
+              </Suspense>
+            }
+          />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />

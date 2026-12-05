@@ -36,6 +36,17 @@ export default function Navbar() {
                 <NavLink to="/leaderboard" className={linkClass}>
                   Leaderboard
                 </NavLink>
+                {/* M11: the teacher's own battles and class analytics */}
+                {user.role === 'host' && (
+                  <>
+                    <NavLink to="/my-rooms" className={linkClass}>
+                      My Rooms
+                    </NavLink>
+                    <NavLink to="/analytics" className={linkClass}>
+                      Analytics
+                    </NavLink>
+                  </>
+                )}
                 <NavLink to={`/profile/${user.id}`} className={(state) => `${linkClass(state)} flex items-center gap-2`}>
                   <Avatar user={user} size="sm" />
                   Profile
