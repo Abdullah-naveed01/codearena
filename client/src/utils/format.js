@@ -20,3 +20,8 @@ export function ratingChangeColor(change) {
   if (!change) return 'text-slate-400'
   return change > 0 ? 'text-green-400' : 'text-red-400'
 }
+
+// A 'YYYY-MM-DD' UTC day as "Dec 5" (admin stats, M12)
+export function formatUtcDay(date, options = { month: 'short', day: 'numeric' }) {
+  return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { ...options, timeZone: 'UTC' })
+}

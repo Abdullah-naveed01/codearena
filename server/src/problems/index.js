@@ -22,6 +22,11 @@ export async function getProblemById(id) {
   return cache.get(key)
 }
 
+// Drops a problem from the cache (M12: an admin deleted it)
+export function forgetProblem(id) {
+  cache.delete(id.toString())
+}
+
 /*
   For the host's preview: the public fields plus the NUMBER of hidden tests, counted by MongoDB.
   Much faster than getProblemById for the seed problems, whose large hidden tests are 1-3 MB.

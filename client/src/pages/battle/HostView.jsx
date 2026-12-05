@@ -9,12 +9,17 @@ import { formatDuration } from '../../utils/format.js'
 import CountdownTimer from '../../components/battle/CountdownTimer.jsx'
 import ExportButtons from '../../components/battle/ExportButtons.jsx'
 import KickedPlayers from '../../components/rooms/KickedPlayers.jsx'
+import SuspiciousBadge from '../../components/battle/SuspiciousBadge.jsx'
+import IntegrityPanel from '../../components/battle/IntegrityPanel.jsx'
+import useAntiCheatReport from '../../hooks/useAntiCheatReport.js'
+import { homePath, isAdmin } from '../../utils/roles.js'
 
 // The live code viewer brings in the Monaco editor: loaded only when the host first opens it
 const SpectatePanel = lazy(() => import('../../components/battle/SpectatePanel.jsx'))
 
 // What the host sees during the battle: every player's live status and score, with kick and end buttons.
 // M11: click a player to watch their code live; export the standings; let removed players back in.
+// M12: admins open the same page read-only (no End Battle, Kick or Allow back), to investigate reports.
 export default function HostView() {
   const { code: rawCode } = useParams()
   const roomCode = rawCode.toUpperCase()
@@ -27,13 +32,17 @@ export default function HostView() {
   const [watchingId, setWatchingId] = useState(null) // the player whose code is open
   const [kickedVersion, setKickedVersion] = useState(0) // reloads the removed players list
   const closeSpectate = useCallback(() => setWatchingId(null), [])
+  // M12: suspicious activity per player, updated live
+  const isHost = Boolean(battle && battle.hostId === user.id)
+  const readOnly = isAdmin(user) && !isHost
+  const integrity = useAntiCheatReport(roomCode, { enabled: isHost || readOnly, live: true })
 
   if (error) {
     return (
       <div className="max-w-md mx-auto px-4 py-20 text-center">
         <p className="text-red-300 bg-red-500/15 border border-red-500/40 rounded-md px-4 py-3">{error}</p>
-        <Link to="/dashboard" className="inline-block mt-6 text-indigo-400 hover:underline">
-          Back to dashboard
+        <Link to={homePath(user)} className="inline-block mt-6 text-indigo-400 hover:underline">
+          {isAdmin(user) ? 'Back to the admin panel' : 'Back to dashboard'}
         </Link>
       </div>
     )
@@ -42,7 +51,7 @@ export default function HostView() {
     return <p className="text-center text-slate-400 mt-20">Loading battle...</p>
   }
   // Players have the arena instead
-  if (battle.hostId !== user.id) {
+  if (!isHost && !readOnly) {
     return <Navigate to={`/rooms/${roomCode}/battle`} replace />
   }
 
@@ -89,7 +98,9 @@ export default function HostView() {
 
       <div className="bg-slate-800 rounded-xl p-6 shadow-lg flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p className="text-xs uppercase tracking-wide text-slate-500">Host view · Room {battle.code}</p>
+          <p className="text-xs uppercase tracking-wide text-slate-500">
+            {readOnly ? 'Admin view (read-only)' : 'Host view'} · Room {battle.code}
+          </p>
           <h1 className="text-2xl font-bold text-white">{battle.problem.title}</h1>
           <p className="text-sm text-slate-400 mt-1">
             {players.length} players · {count('accepted')} accepted · {count('submitted')} submitted · {count('out_of_attempts')} out of attempts ·{' '}
@@ -99,13 +110,15 @@ export default function HostView() {
         <div className="flex flex-wrap items-center gap-6">
           <ExportButtons roomCode={roomCode} onError={setActionError} />
           <CountdownTimer endsAt={battle.endsAt} clockOffset={clockOffset} onExpire={handleExpire} />
-          <button
-            onClick={endBattle}
-            disabled={!live || ending}
-            className="rounded-md bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 font-medium text-white"
-          >
-            {ending ? 'Ending...' : 'End Battle'}
-          </button>
+          {!readOnly && (
+            <button
+              onClick={endBattle}
+              disabled={!live || ending}
+              className="rounded-md bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 font-medium text-white"
+            >
+              {ending ? 'Ending...' : 'End Battle'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -120,6 +133,9 @@ export default function HostView() {
               <th className="px-4 py-3">Best verdict</th>
               <th className="px-4 py-3">Time</th>
               <th className="px-4 py-3">Attempts</th>
+              <th className="px-4 py-3" title="Tab switches, leaving the window and pastes from outside the editor">
+                Suspicious
+              </th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
@@ -166,6 +182,9 @@ export default function HostView() {
                 <td className="px-4 py-3 text-slate-300 tabular-nums">
                   {p.attempts}/{battle.maxAttempts}
                 </td>
+                <td className="px-4 py-3">
+                  <SuspiciousBadge counts={integrity.report?.counts[p.userId]} />
+                </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
                   <button
                     onClick={(e) => {
@@ -176,16 +195,18 @@ export default function HostView() {
                   >
                     Watch code
                   </button>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      kick(p)
-                    }}
-                    disabled={battle.status !== 'live'}
-                    className="rounded-md border border-red-500/50 text-red-300 hover:bg-red-500/15 disabled:opacity-40 px-3 py-1"
-                  >
-                    Kick
-                  </button>
+                  {!readOnly && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        kick(p)
+                      }}
+                      disabled={battle.status !== 'live'}
+                      className="rounded-md border border-red-500/50 text-red-300 hover:bg-red-500/15 disabled:opacity-40 px-3 py-1"
+                    >
+                      Kick
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -197,7 +218,11 @@ export default function HostView() {
         <p className="text-xs text-slate-500">Click a player to watch their code live (read-only; it updates a moment after they stop typing).</p>
       )}
 
-      <KickedPlayers roomCode={roomCode} live={battle.status === 'live'} refreshKey={kickedVersion} onError={setActionError} />
+      {!readOnly && (
+        <KickedPlayers roomCode={roomCode} live={battle.status === 'live'} refreshKey={kickedVersion} onError={setActionError} />
+      )}
+
+      <IntegrityPanel report={integrity.report} error={integrity.error} startedAt={battle.startedAt} ended={false} />
 
       {watching && (
         <Suspense

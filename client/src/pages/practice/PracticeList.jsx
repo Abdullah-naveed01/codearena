@@ -16,6 +16,7 @@ export default function PracticeList() {
   const [difficulty, setDifficulty] = useState('')
   const [topic, setTopic] = useState('')
   const [status, setStatus] = useState('') // '' | 'solved' | 'unsolved'
+  const [featuredOnly, setFeaturedOnly] = useState(false) // M12: problems an admin featured
 
   // Start loading the arena (and its editor) now, so clicking a problem opens it straight away
   useEffect(() => {
@@ -47,9 +48,10 @@ export default function PracticeList() {
         (!difficulty || p.difficulty === difficulty) &&
         (!topic || p.topic.toLowerCase() === topic.toLowerCase()) &&
         (!status || (status === 'solved') === p.solved) &&
+        (!featuredOnly || p.featured) &&
         (!words || p.title.toLowerCase().includes(words) || p.topic.toLowerCase().includes(words))
     )
-  }, [problems, search, difficulty, topic, status])
+  }, [problems, search, difficulty, topic, status, featuredOnly])
 
   const solvedCount = problems?.filter((p) => p.solved).length ?? 0
   const clearFilters = () => {
@@ -57,6 +59,7 @@ export default function PracticeList() {
     setDifficulty('')
     setTopic('')
     setStatus('')
+    setFeaturedOnly(false)
   }
 
   return (
@@ -105,6 +108,16 @@ export default function PracticeList() {
           <option value="solved">Solved</option>
           <option value="unsolved">Unsolved</option>
         </select>
+        <button
+          type="button"
+          onClick={() => setFeaturedOnly((v) => !v)}
+          aria-pressed={featuredOnly}
+          className={`rounded-md border px-3 py-2 text-sm ${
+            featuredOnly ? 'border-amber-400/60 bg-amber-500/15 text-amber-300' : 'border-slate-600 text-slate-300 hover:bg-slate-700'
+          }`}
+        >
+          ★ Featured
+        </button>
       </div>
 
       {error && <p className="rounded-md border border-red-500/40 bg-red-500/15 px-4 py-3 text-red-300">{error}</p>}
@@ -144,6 +157,11 @@ export default function PracticeList() {
                     >
                       {p.title}
                     </Link>
+                    {p.featured && (
+                      <span title="Featured by an admin" className="ml-2 rounded bg-amber-500/15 px-1.5 py-0.5 text-xs text-amber-300">
+                        ★ Featured
+                      </span>
+                    )}
                   </td>
                   <td className={`px-4 py-3 font-medium capitalize ${DIFFICULTY_STYLES[p.difficulty]}`}>{p.difficulty}</td>
                   <td className="px-6 py-3 text-slate-300">{p.topic}</td>

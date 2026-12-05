@@ -116,6 +116,7 @@ export async function getLeaderboard(req, res) {
 
   const users = await User.find({
     role: { $ne: 'admin' },
+    banned: { $ne: true }, // M12: banned users leave the global leaderboard
     $or: [{ role: 'player' }, { _id: { $in: counts.map((c) => c._id) } }],
   })
     .sort({ rating: -1, name: 1 })

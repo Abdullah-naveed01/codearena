@@ -17,5 +17,6 @@ export function errorHandler(err, req, res, next) {
   res.status(status).json({
     message: status === 500 ? 'Something went wrong on the server' : err.message,
     ...(err.errors && { errors: err.errors }),
+    ...(err.banned && { banned: true }), // M12: the client logs out and shows the message
   })
 }

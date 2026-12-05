@@ -5,6 +5,10 @@ import api, { parseApiError } from '../../api/client.js'
 import { VERDICTS } from '../../constants/verdicts.js'
 import { formatDuration, formatRatingChange, ratingChangeColor } from '../../utils/format.js'
 import ExportButtons from '../../components/battle/ExportButtons.jsx'
+import SuspiciousBadge from '../../components/battle/SuspiciousBadge.jsx'
+import IntegrityPanel from '../../components/battle/IntegrityPanel.jsx'
+import useAntiCheatReport from '../../hooks/useAntiCheatReport.js'
+import { homePath, isAdmin } from '../../utils/roles.js'
 
 const END_REASONS = {
   time_up: 'time ran out',
@@ -22,6 +26,9 @@ export default function Results() {
   const [battle, setBattle] = useState(null)
   const [error, setError] = useState('')
   const [exportError, setExportError] = useState('')
+  // M12: suspicious activity and plagiarism, for the host and admins only (never other players)
+  const canReview = Boolean(battle && battle.status === 'ended' && (battle.hostId === user.id || user.role === 'admin'))
+  const integrity = useAntiCheatReport(roomCode, { enabled: canReview, waitForPlagiarism: true })
 
   useEffect(() => {
     let cancelled = false
@@ -39,8 +46,8 @@ export default function Results() {
     return (
       <div className="max-w-md mx-auto px-4 py-20 text-center">
         <p className="text-red-300 bg-red-500/15 border border-red-500/40 rounded-md px-4 py-3">{error}</p>
-        <Link to="/dashboard" className="inline-block mt-6 text-indigo-400 hover:underline">
-          Back to dashboard
+        <Link to={homePath(user)} className="inline-block mt-6 text-indigo-400 hover:underline">
+          {isAdmin(user) ? 'Back to the admin panel' : 'Back to dashboard'}
         </Link>
       </div>
     )
@@ -49,7 +56,8 @@ export default function Results() {
     return <p className="text-center text-slate-400 mt-20">Loading results...</p>
   }
   if (battle.status !== 'ended') {
-    const isHost = battle.hostId === user.id
+    // The host and admins (read-only, M12) watch from the host view
+    const isHost = battle.hostId === user.id || user.role === 'admin'
     return (
       <div className="max-w-md mx-auto px-4 py-20 text-center space-y-4">
         <p className="text-slate-300">This battle is still running, so there are no results yet.</p>
@@ -117,6 +125,11 @@ export default function Results() {
               <th className="px-4 py-3">Best verdict</th>
               <th className="px-4 py-3">Attempts</th>
               <th className="px-4 py-3">Rating</th>
+              {canReview && (
+                <th className="px-4 py-3" title="Tab switches, leaving the window and pastes from outside the editor">
+                  Suspicious
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-700/60">
@@ -145,6 +158,11 @@ export default function Results() {
                   <span className="text-slate-300">{p.ratingAfter}</span>{' '}
                   <span className={ratingChangeColor(p.ratingChange)}>({formatRatingChange(p.ratingChange)})</span>
                 </td>
+                {canReview && (
+                  <td className="px-4 py-3">
+                    <SuspiciousBadge counts={integrity.report?.counts[p.userId]} />
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -157,8 +175,18 @@ export default function Results() {
         the battle to the best submission.
       </p>
 
-      <Link to="/dashboard" className="inline-block rounded-md bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-medium text-white">
-        Back to Dashboard
+      {canReview && (
+        <IntegrityPanel
+          report={integrity.report}
+          error={integrity.error}
+          startedAt={battle.startedAt}
+          ended
+          isAdmin={user.role === 'admin'}
+        />
+      )}
+
+      <Link to={homePath(user)} className="inline-block rounded-md bg-indigo-600 hover:bg-indigo-500 px-4 py-2 font-medium text-white">
+        {isAdmin(user) ? 'Back to Admin Panel' : 'Back to Dashboard'}
       </Link>
     </div>
   )

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import api from '../api/client.js'
 import useAuth from '../hooks/useAuth.js'
+import { homePath, isAdmin } from '../utils/roles.js'
 
 export default function Home() {
   const { user } = useAuth()
@@ -34,10 +35,10 @@ export default function Home() {
       </span>
       {user && (
         <Link
-          to="/dashboard"
+          to={homePath(user)}
           className="rounded-md bg-indigo-600 hover:bg-indigo-500 px-6 py-3 font-medium text-white"
         >
-          Go to Dashboard
+          {isAdmin(user) ? 'Go to Admin Panel' : 'Go to Dashboard'}
         </Link>
       )}
     </main>

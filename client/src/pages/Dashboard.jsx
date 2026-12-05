@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import useAuth from '../hooks/useAuth.js'
 import api, { parseApiError } from '../api/client.js'
 import { getSocket } from '../socket/socket.js'
@@ -8,7 +8,15 @@ import { formatRatingChange, ratingChangeColor } from '../utils/format.js'
 
 const ROLE_LABELS = { admin: 'Admin', host: 'Host', player: 'Player' }
 
+// Admins do not play (M12): their home page is the admin panel
 export default function Dashboard() {
+  const { user } = useAuth()
+  if (user.role === 'admin') return <Navigate to="/admin" replace />
+  return <PlayerDashboard />
+}
+
+// Join a room, create one (hosts), rejoin a running battle, recent results
+function PlayerDashboard() {
   const { user, logout, refreshUser } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()

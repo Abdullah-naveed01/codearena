@@ -11,7 +11,7 @@ async function findRoom(rawCode) {
   return room
 }
 
-// GET /api/rooms/:code/battle  (the host and the room's players; anyone once the battle has ended)
+// GET /api/rooms/:code/battle  (the host, the room's players and admins; anyone once the battle has ended)
 // The battle state and leaderboard. A player also gets their own latest code back, so they can
 // continue on another device. Results are shown from this too, once status is "ended".
 // Finished results (names, scores, ratings, no code) are open to every logged-in user, so battles
@@ -19,7 +19,8 @@ async function findRoom(rawCode) {
 export async function getBattle(req, res) {
   const room = await findRoom(req.params.code)
   const userId = req.user._id
-  const inRoom = room.isHost(userId) || room.hasPlayer(userId)
+  // Admins may watch any running battle read-only, to investigate reports (M12)
+  const inRoom = room.isHost(userId) || room.hasPlayer(userId) || req.user.role === 'admin'
 
   // Loaded with drafts, but only this player's own draft is sent
   const battle = await Battle.findOne({ room: room._id })

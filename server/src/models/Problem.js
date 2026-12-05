@@ -56,6 +56,8 @@ const problemSchema = new mongoose.Schema(
     // Ready pool (services/problems/problemPool.js): a checked AI problem nobody has seen yet, kept for the
     // next room that asks for an AI problem. Hidden from Practice until a room takes it out of the pool.
     inPool: { type: Boolean, default: false },
+    // M12: picked by an admin; shown first (with a star) in Practice
+    featured: { type: Boolean, default: false },
   },
   { timestamps: true }
 )

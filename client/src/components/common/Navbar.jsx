@@ -27,9 +27,16 @@ export default function Navbar() {
           <div className="flex items-center gap-2">
             {user ? (
               <>
-                <NavLink to="/dashboard" className={linkClass}>
-                  Dashboard
-                </NavLink>
+                {/* M12: admins manage the platform and do not play: the admin panel replaces the dashboard */}
+                {user.role === 'admin' ? (
+                  <NavLink to="/admin" className={linkClass}>
+                    Admin
+                  </NavLink>
+                ) : (
+                  <NavLink to="/dashboard" className={linkClass}>
+                    Dashboard
+                  </NavLink>
+                )}
                 <NavLink to="/practice" className={linkClass}>
                   Practice
                 </NavLink>

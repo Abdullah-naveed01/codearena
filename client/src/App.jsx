@@ -14,6 +14,7 @@ import GlobalLeaderboard from './pages/GlobalLeaderboard.jsx'
 import PracticeList from './pages/practice/PracticeList.jsx'
 import { loadPracticeArena } from './pages/practice/loadPracticeArena.js'
 import MyRooms from './pages/host/MyRooms.jsx'
+import { PLAYING_ROLES } from './utils/roles.js'
 
 // Loaded only when a battle opens: the Monaco editor is large, so other pages stay fast
 const BattleArena = lazy(() => import('./pages/battle/BattleArena.jsx'))
@@ -23,6 +24,8 @@ const Profile = lazy(() => import('./pages/profile/Profile.jsx'))
 const PracticeArena = lazy(loadPracticeArena)
 // Class analytics uses Recharts too
 const ClassAnalytics = lazy(() => import('./pages/host/ClassAnalytics.jsx'))
+// The admin panel (M12) has a chart too, and only admins ever open it
+const AdminPanel = lazy(() => import('./pages/admin/AdminPanel.jsx'))
 
 export default function App() {
   return (
@@ -36,7 +39,7 @@ export default function App() {
         {/* Only logged-in users */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/rooms/:code" element={<Lobby />} />
+          {/* Hosts, and admins read-only (M12); players are sent on to the arena */}
           <Route path="/rooms/:code/host" element={<HostView />} />
           <Route path="/rooms/:code/results" element={<Results />} />
           <Route path="/leaderboard" element={<GlobalLeaderboard />} />
@@ -57,6 +60,11 @@ export default function App() {
               </Suspense>
             }
           />
+        </Route>
+
+        {/* Playing: hosts and players, never admins (M12: admins manage the platform and do not play) */}
+        <Route element={<ProtectedRoute roles={PLAYING_ROLES} />}>
+          <Route path="/rooms/:code" element={<Lobby />} />
           <Route
             path="/rooms/:code/battle"
             element={
@@ -77,6 +85,18 @@ export default function App() {
             element={
               <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading analytics...</p>}>
                 <ClassAnalytics />
+              </Suspense>
+            }
+          />
+        </Route>
+
+        {/* Only admins (M12) */}
+        <Route element={<ProtectedRoute roles={['admin']} />}>
+          <Route
+            path="/admin"
+            element={
+              <Suspense fallback={<p className="text-center text-slate-400 mt-20">Loading admin panel...</p>}>
+                <AdminPanel />
               </Suspense>
             }
           />

@@ -53,7 +53,11 @@ async function loadPracticeProblem(rawId) {
 // Every problem that can be practised, newest first, with "solved" for this user (no secret fields)
 async function practiceList(userId) {
   const [problems, blocked, solved] = await Promise.all([
-    Problem.find({ inPool: { $ne: true } }).select('title difficulty topic source createdAt').sort({ createdAt: -1 }).lean(),
+    // Problems an admin featured (M12) come first
+    Problem.find({ inPool: { $ne: true } })
+      .select('title difficulty topic source featured createdAt')
+      .sort({ featured: -1, createdAt: -1 })
+      .lean(),
     blockedProblemIds(),
     solvedProblemIds(userId),
   ])
@@ -65,6 +69,7 @@ async function practiceList(userId) {
       difficulty: p.difficulty,
       topic: p.topic,
       source: p.source, // 'ai' or 'builtin'
+      featured: Boolean(p.featured),
       solved: solved.has(p._id.toString()),
     }))
 }
@@ -128,10 +133,14 @@ export async function runPractice(req, res) {
 // POST /api/practice/problems/:id/submit  { language, code }
 // Judges the code on every test (examples + hidden) and saves a practice submission.
 // No attempt limit and no rating change.
+// Admins (M12): judged, but never saved, so it counts nowhere (solved ticks, progress, stats, the bank).
 export async function submitPractice(req, res) {
   const problem = await loadPracticeProblem(req.params.id)
   const { language, code } = readCode(req.body, LANGUAGES)
   const result = await oneAtATime(req.user._id, () => judgeSubmission(problem, language, code))
+  if (req.user.role === 'admin') {
+    return res.json({ result, submission: null, counted: false })
+  }
 
   const saved = await PracticeSubmission.create({
     user: req.user._id,

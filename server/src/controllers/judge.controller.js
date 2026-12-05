@@ -13,10 +13,10 @@ async function findRoom(rawCode) {
   return room
 }
 
-// GET /api/rooms/:code/problem  (players and the host, once the battle has started)
+// GET /api/rooms/:code/problem  (players, the host and admins, once the battle has started)
 export async function getProblem(req, res) {
   const room = await findRoom(req.params.code)
-  if (!room.isHost(req.user._id) && !room.hasPlayer(req.user._id)) {
+  if (!room.isHost(req.user._id) && !room.hasPlayer(req.user._id) && req.user.role !== 'admin') {
     throw new AppError(403, 'You are not in this room')
   }
   if (room.status === 'waiting') {

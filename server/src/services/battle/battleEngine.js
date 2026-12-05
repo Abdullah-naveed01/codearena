@@ -7,6 +7,7 @@ import { getProblemForRoom } from '../../problems/index.js'
 import { judgeSubmission } from '../judge/judge.js'
 import { getOnlineIds, lobbyChannel } from '../../sockets/lobby.js'
 import { calculateRatingChanges, rankPlayers, STARTING_RATING } from './scoring.js'
+import { checkBattlePlagiarism, checkMissedBattles } from '../anticheat/plagiarismCheck.js'
 
 /*
   The battle engine (M7). The server owns the clock:
@@ -217,6 +218,9 @@ export async function finishBattle(code) {
     await Room.updateOne({ code }, { status: 'ended' })
     io.to(lobbyChannel(code)).emit('battle:ended', { code })
     console.log(`Battle ${code} ended`)
+
+    // M12: compare everyone's submissions. In the background: the results page does not wait for it.
+    checkBattlePlagiarism(battle._id).catch((err) => console.error(`Plagiarism check failed for ${code}:`, err))
   } finally {
     finishing.delete(code)
   }
@@ -450,6 +454,9 @@ export async function resumeBattles() {
     // Rooms started before the battle engine existed have no battle: close them
     const roomsWithBattles = await Battle.distinct('room')
     await Room.updateMany({ status: 'live', _id: { $nin: roomsWithBattles } }, { status: 'ended' })
+
+    // M12: battles that ended just before a restart may have missed their plagiarism check
+    checkMissedBattles().catch((err) => console.error('Plagiarism check after restart failed:', err.message))
   } catch (err) {
     console.error('Could not resume battles:', err.message)
   }

@@ -92,7 +92,8 @@ function PracticeArena({ problemId }) {
     try {
       const { data } = await api.post(`/practice/problems/${problemId}/${type}`, { language, code })
       setResult({ type, data: data.result })
-      if (type === 'submit') {
+      // Admins (M12): judged, but not saved and not counted anywhere (counted: false)
+      if (type === 'submit' && data.counted !== false) {
         setSubmissions((list) => [data.submission, ...list].slice(0, 10))
         if (data.result.verdict === 'accepted') {
           setSolved(true)
@@ -133,7 +134,8 @@ function PracticeArena({ problemId }) {
   if (!problem) return <p className="mt-20 text-center text-slate-400">Loading problem...</p>
 
   const busy = judging !== null
-  const accepted = result?.type === 'submit' && result.data.verdict === 'accepted'
+  // The "Solved!" banner: not for admins, whose submits are not saved (M12)
+  const accepted = result?.type === 'submit' && result.data.verdict === 'accepted' && user.role !== 'admin'
 
   return (
     // Fill the screen below the 3.5rem navbar
@@ -149,7 +151,11 @@ function PracticeArena({ problemId }) {
         </span>
         {problem.topic && <span className="rounded bg-slate-700 px-2 py-0.5 text-xs text-slate-300">{problem.topic}</span>}
         {solved && <span className="rounded bg-green-500/15 px-2 py-0.5 text-xs font-medium text-green-300">✓ Solved</span>}
-        <span className="ml-auto hidden text-xs text-slate-500 md:inline">Practice: no timer · unlimited submits · rating not affected</span>
+        <span className="ml-auto hidden text-xs text-slate-500 md:inline">
+          {user.role === 'admin'
+            ? 'Admin: submits are judged but not saved or counted'
+            : 'Practice: no timer · unlimited submits · rating not affected'}
+        </span>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">

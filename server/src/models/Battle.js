@@ -53,6 +53,8 @@ const battleSchema = new mongoose.Schema(
     endedAt: { type: Date, default: null },
     endReason: { type: String, enum: ['time_up', 'host_ended', 'all_finished', null], default: null },
     status: { type: String, enum: BATTLE_STATUSES, default: 'live' },
+    // M12: when the plagiarism check ran (it runs once the battle has ended)
+    plagiarismCheckedAt: { type: Date, default: null },
     participants: [participantSchema],
   },
   { timestamps: true }

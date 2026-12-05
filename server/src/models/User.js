@@ -25,6 +25,11 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
     avatarUpdatedAt: { type: Date, default: null }, // set while there is an uploaded picture
+
+    // M12: an admin can ban a user. A banned user cannot log in, use the API or connect a socket.
+    banned: { type: Boolean, default: false },
+    bannedAt: { type: Date, default: null },
+    banReason: { type: String, default: null, maxlength: 200 },
   },
   { timestamps: true } // adds createdAt and updatedAt
 )
@@ -60,6 +65,17 @@ userSchema.methods.toProfile = function () {
 // The logged-in user's own account: the profile plus their email. Never the password.
 userSchema.methods.toPublic = function () {
   return { ...this.toProfile(), email: this.email }
+}
+
+// What the admin panel shows (M12): the account plus its ban status
+userSchema.methods.toAdmin = function () {
+  return { ...this.toPublic(), banned: this.banned, bannedAt: this.bannedAt, banReason: this.banReason }
+}
+
+// The message a banned user gets on login, on every request and on every open page
+userSchema.methods.banMessage = function () {
+  const reason = (this.banReason || 'No reason given').replace(/[.s]+$/, '')
+  return `Your account has been banned. Reason: ${reason}. Contact the admin.`
 }
 
 export default mongoose.model('User', userSchema)

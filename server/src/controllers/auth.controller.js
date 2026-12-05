@@ -2,6 +2,7 @@ import User from '../models/User.js'
 import AppError from '../utils/AppError.js'
 import { signToken } from '../utils/token.js'
 import { validateLogin, validateRegister } from '../utils/validators.js'
+import { bannedError } from '../middleware/auth.js'
 
 // POST /api/auth/register
 export async function register(req, res) {
@@ -52,6 +53,10 @@ export async function login(req, res) {
   // The same message for "no such user" and "wrong password", so nobody can probe which emails exist
   if (!user || !(await user.comparePassword(body.password))) {
     throw new AppError(401, 'Invalid email or password')
+  }
+  // Checked after the password, so the ban message never reveals which emails exist
+  if (user.banned) {
+    throw bannedError(user)
   }
 
   res.json({ token: signToken(user), user: user.toPublic() })

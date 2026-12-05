@@ -13,6 +13,7 @@ import CountdownTimer from '../../components/battle/CountdownTimer.jsx'
 import Leaderboard from '../../components/battle/Leaderboard.jsx'
 import ProblemPanel from '../../components/battle/ProblemPanel.jsx'
 import ResultPanel from '../../components/battle/ResultPanel.jsx'
+import useAntiCheat from '../../hooks/useAntiCheat.js'
 
 // The code in the editor is sent to the server this long after the player stops typing.
 // The server auto-submits it when time runs out, and gives it back if the player switches device.
@@ -35,6 +36,12 @@ export default function BattleArena() {
   // Judge state: which action is running ('run' | 'submit' | null) and the last result
   const [judging, setJudging] = useState(null)
   const [result, setResult] = useState(null) // { type: 'run' | 'submit', data } or { type: 'error', message }
+
+  // M12 anti-cheat: tab switches, window blurs and pastes are reported while the player is still coding
+  const [editor, setEditor] = useState(null)
+  const myStatus = battle?.leaderboard.find((p) => p.userId === user.id)?.status
+  const stillCoding = battle?.status === 'live' && !expired && myStatus !== 'accepted' && myStatus !== 'out_of_attempts'
+  const { warning, dismissWarning } = useAntiCheat({ roomCode, enabled: Boolean(room && stillCoding), editor })
 
   // 1. Send the latest code to the server (a short while after typing stops)
   const pendingDraft = useRef(null)
@@ -185,6 +192,12 @@ export default function BattleArena() {
       <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-2 bg-slate-800 border-b border-slate-700">
         <div className="text-sm text-slate-400">
           Room <span className="font-mono text-white">{room.code}</span>
+          <span
+            className="ml-3 rounded bg-slate-700 px-2 py-0.5 text-xs text-slate-300"
+            title="Switching tabs or windows and pasting code from outside the editor are recorded and shown to the host."
+          >
+            🛡 Anti-cheat on
+          </span>
         </div>
 
         <CountdownTimer endsAt={battle.endsAt} clockOffset={clockOffset} onExpire={handleExpire} />
@@ -241,6 +254,24 @@ export default function BattleArena() {
       {banner && (
         <div className="px-4 py-2 text-sm bg-yellow-500/15 border-b border-yellow-500/40 text-yellow-200">{banner}</div>
       )}
+      {warning && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-4 px-4 py-2 text-sm bg-red-500/15 border-b border-red-500/40 text-red-200"
+        >
+          <span>
+            <strong>Warning:</strong>{' '}
+            {warning.type === 'paste'
+              ? 'you pasted code from outside the editor.'
+              : 'you left the battle page.'}{' '}
+            This was recorded and your host can see it ({warning.count} suspicious{' '}
+            {warning.count === 1 ? 'event' : 'events'} so far).
+          </span>
+          <button onClick={dismissWarning} className="shrink-0 rounded border border-red-400/50 px-2 py-0.5 hover:bg-red-500/20">
+            OK
+          </button>
+        </div>
+      )}
 
       {/* Problem | editor with the result panel under it | leaderboard (stacked on small screens) */}
       <div className="flex flex-col lg:flex-row flex-1 min-h-0">
@@ -259,6 +290,7 @@ export default function BattleArena() {
               language={language}
               value={code}
               onChange={changeCode}
+              onMount={setEditor}
               options={{ ...EDITOR_OPTIONS, readOnly: locked }}
               loading={<p className="text-slate-400">Loading editor...</p>}
             />

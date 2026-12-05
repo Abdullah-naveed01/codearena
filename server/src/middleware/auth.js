@@ -21,8 +21,27 @@ export async function protect(req, res, next) {
   if (!user) {
     throw new AppError(401, 'This account no longer exists.')
   }
+  // M12: a ban takes effect on the very next request
+  if (user.banned) {
+    throw bannedError(user)
+  }
 
   req.user = user
+  next()
+}
+
+// A 403 marked banned: true, so the client knows to log out and show the message (M12)
+export function bannedError(user) {
+  const err = new AppError(403, user.banMessage())
+  err.banned = true
+  return err
+}
+
+// Admins manage the platform and do not play (M12): use after protect on create/join/run/submit
+export function notAdmin(req, res, next) {
+  if (req.user.role === 'admin') {
+    throw new AppError(403, 'Admins manage the platform and cannot play. Use a player or host account to play.')
+  }
   next()
 }
 

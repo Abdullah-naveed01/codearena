@@ -11,7 +11,8 @@
     "problem:generate": "node src/scripts/generateProblem.js",
     "ratings:recalculate": "node src/scripts/recalculateRatings.js",
     "problems:seed": "node src/scripts/seedProblems.js",
-    "problems:pool": "node src/scripts/problemPool.js"
+    "problems:pool": "node src/scripts/problemPool.js",
+    "plagiarism:check": "node src/scripts/checkPlagiarism.js"
   },
   "license": "ISC",
   "type": "module",

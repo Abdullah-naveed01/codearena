@@ -1,5 +1,6 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import useAuth from '../../hooks/useAuth.js'
+import { homePath } from '../../utils/roles.js'
 
 // Wrap routes that need login. Optional roles: <ProtectedRoute roles={['admin']} />
 export default function ProtectedRoute({ roles }) {
@@ -16,7 +17,7 @@ export default function ProtectedRoute({ roles }) {
   }
 
   if (roles && !roles.includes(user.role)) {
-    return <Navigate to="/dashboard" replace />
+    return <Navigate to={homePath(user)} replace />
   }
 
   return <Outlet />

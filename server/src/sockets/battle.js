@@ -1,10 +1,20 @@
 import Battle from '../models/Battle.js'
 import Room, { LANGUAGES } from '../models/Room.js'
+import User from '../models/User.js'
 import { normalizeRoomCode } from '../utils/roomCode.js'
 import { emitBattleUpdate, findBattle, saveDraft } from '../services/battle/battleEngine.js'
 import { lobbyChannel } from './lobby.js'
 
 const MAX_CODE_LENGTH = 64 * 1024
+
+// M12: admins watching a battle read-only also get the live suspicious-activity counts here
+export const adminWatchChannel = (code) => `admin-watch:${code}`
+
+// Read from the database, not from the socket: a role can change while the socket stays open
+async function isAdmin(userId) {
+  const user = await User.findById(userId).select('role')
+  return user?.role === 'admin'
+}
 
 // M11: the host watching one player's code. Only the host's socket ever joins this channel.
 export const spectateChannel = (code, userId) => `spectate:${code}:${userId}`
@@ -16,12 +26,12 @@ function leaveSpectating(socket) {
 /*
   Battle events (M7). The battle uses the same Socket.io channel as the lobby: room:<CODE>.
   client -> server
-    battle:join { code }                      open the arena or host view (host or players only).
+    battle:join { code }                      open the arena or host view (host, players, or an admin watching read-only).
                                               Also sent again after a reconnect, so a player who
                                               dropped out comes straight back into the battle.
     battle:leave { code }                     left the page (shows the player as offline)
     battle:code { code, language, source }    the code in the player's editor, every few seconds
-    spectate:watch { code, userId }           (host only, M11) watch one player's code live
+    spectate:watch { code, userId }           (host or admin, M11) watch one player's code live
     spectate:stop                             stop watching
   server -> client
     battle:update / battle:timer / battle:ended (see services/battle/battleEngine.js)
@@ -38,13 +48,17 @@ export function registerBattleHandlers(io, socket) {
     try {
       const code = normalizeRoomCode(payload.code)
       const room = await Room.findOne({ code })
-      if (!room || (!room.isHost(user.id) && !room.hasPlayer(user.id))) {
+      const inRoom = room && (room.isHost(user.id) || room.hasPlayer(user.id))
+      // Admins may watch any battle read-only (M12): they get the same updates as the host view
+      const watchingAsAdmin = room && !inRoom && (await isAdmin(user.id))
+      if (!inRoom && !watchingAsAdmin) {
         return socket.emit('battle:error', { message: 'You are not in this battle' })
       }
       if (!(await findBattle({ code }))) {
         return socket.emit('battle:error', { message: 'This battle has not started' })
       }
       socket.join(lobbyChannel(code))
+      if (watchingAsAdmin) socket.join(adminWatchChannel(code))
       await emitBattleUpdate(code) // everyone sees this player come online
     } catch (err) {
       console.error('battle:join failed', err)
@@ -56,6 +70,7 @@ export function registerBattleHandlers(io, socket) {
     const code = normalizeRoomCode(payload.code)
     if (!socket.rooms.has(lobbyChannel(code))) return
     socket.leave(lobbyChannel(code))
+    socket.leave(adminWatchChannel(code))
     await emitBattleUpdate(code).catch((err) => console.error(err))
   })
 
@@ -86,7 +101,7 @@ export function registerBattleHandlers(io, socket) {
       const code = normalizeRoomCode(payload.code)
       const userId = String(payload.userId ?? '')
       const room = await Room.findOne({ code })
-      if (!room || !room.isHost(user.id)) {
+      if (!room || (!room.isHost(user.id) && !(await isAdmin(user.id)))) {
         return socket.emit('battle:error', { message: "Only the host can watch players' code" })
       }
       const battle = await Battle.findOne({ code, status: { $in: ['live', 'finishing'] } }).select(
