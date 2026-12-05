@@ -15,7 +15,7 @@ const ROLE_LABELS = { admin: 'Admin', host: 'Host', player: 'Player' }
 // /profile/:userId: anyone's profile. Only your own can be edited, and only your own shows your email.
 export default function Profile() {
   const { userId } = useParams()
-  const { refreshUser } = useAuth()
+  const { user: viewer, refreshUser } = useAuth()
   // The loaded profile, remembered with the id it belongs to, so opening another profile shows "Loading"
   const [result, setResult] = useState({ userId: null, data: null, error: '' })
   const [editing, setEditing] = useState(false)
@@ -81,7 +81,8 @@ export default function Profile() {
 
       <StatsCards stats={stats} />
       <RatingChart points={ratingHistory} />
-      <BattleHistory key={userId} userId={userId} />
+      {/* M9: your own AI reviews; admins can open anyone's */}
+      <BattleHistory key={userId} userId={userId} canViewReviews={isMe || viewer.role === 'admin'} isMe={isMe} />
       <PracticeProgress practice={practice} isMe={isMe} />
       <Badges badges={badges} />
 

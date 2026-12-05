@@ -10,6 +10,11 @@ import { VERDICTS } from '../../constants/verdicts.js'
 import { loadCode, loadLanguage, saveCode, saveLanguage } from '../../utils/codeStorage.js'
 import ProblemPanel from '../../components/battle/ProblemPanel.jsx'
 import ResultPanel from '../../components/battle/ResultPanel.jsx'
+import ReviewModal from '../../components/review/ReviewModal.jsx'
+import usePracticeReview from '../../hooks/usePracticeReview.js'
+
+// Practice submits the AI can review (M9)
+const REVIEWABLE_VERDICTS = ['accepted', 'wrong_answer']
 
 const backButtonClass = 'rounded-md border border-slate-600 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-700'
 
@@ -39,6 +44,11 @@ function PracticeArena({ problemId }) {
   const [judging, setJudging] = useState(null) // 'run' | 'submit' | null
   const [result, setResult] = useState(null) // { type: 'run' | 'submit', data } or { type: 'error', message }
   const [next, setNext] = useState(undefined) // next unsolved problem after an Accepted (null: none left)
+  // M9: "Get AI Review" for the latest Accepted / Wrong Answer submit (at most a few a day)
+  const [reviewTarget, setReviewTarget] = useState(null) // that submission
+  const [reviewLimit, setReviewLimit] = useState({ left: null, daily: 5 })
+  const [reviewOpen, setReviewOpen] = useState(false)
+  const aiReview = usePracticeReview(reviewTarget?.id ?? null, reviewLimit.left)
 
   useEffect(() => {
     let cancelled = false
@@ -51,6 +61,7 @@ function PracticeArena({ problemId }) {
         setProblem(data.problem)
         setSolved(data.solved)
         setSubmissions(data.submissions)
+        setReviewLimit({ left: data.aiReviewsLeft, daily: data.aiReviewDailyLimit })
         setLanguage(lang)
         setCode(loadCode(storageKey, user.id, lang) ?? data.problem.starterCode[lang] ?? '')
       })
@@ -89,12 +100,14 @@ function PracticeArena({ problemId }) {
     setJudging(type)
     setResult(null)
     setNext(undefined)
+    setReviewTarget(null)
     try {
       const { data } = await api.post(`/practice/problems/${problemId}/${type}`, { language, code })
       setResult({ type, data: data.result })
       // Admins (M12): judged, but not saved and not counted anywhere (counted: false)
       if (type === 'submit' && data.counted !== false) {
         setSubmissions((list) => [data.submission, ...list].slice(0, 10))
+        if (REVIEWABLE_VERDICTS.includes(data.submission.verdict)) setReviewTarget(data.submission)
         if (data.result.verdict === 'accepted') {
           setSolved(true)
           const res = await api.get(`/practice/problems/${problemId}/next`).catch(() => null)
@@ -237,12 +250,63 @@ function PracticeArena({ problemId }) {
           </div>
           <div className="flex h-72 shrink-0 flex-col border-t border-slate-700 bg-slate-800">
             {accepted && <SolvedBanner next={next} total={result.data.total} onBack={() => navigate('/practice')} />}
+            {reviewTarget && !busy && (
+              <AiReviewBar
+                review={aiReview.review}
+                left={aiReview.left}
+                daily={reviewLimit.daily}
+                requesting={aiReview.requesting}
+                error={reviewOpen ? '' : aiReview.error}
+                onGet={async () => {
+                  if (await aiReview.request()) setReviewOpen(true)
+                }}
+                onView={() => setReviewOpen(true)}
+              />
+            )}
             <div className="min-h-0 flex-1">
               <ResultPanel judging={judging} result={result} />
             </div>
           </div>
         </div>
       </div>
+
+      {reviewOpen && reviewTarget && (
+        <ReviewModal
+          title={problem.title}
+          subtitle="Practice"
+          review={aiReview.review}
+          error={aiReview.error}
+          onRetry={aiReview.request}
+          retrying={aiReview.requesting}
+          onClose={() => setReviewOpen(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+// After an Accepted or Wrong Answer submit (M9): ask the AI to review this submission
+function AiReviewBar({ review, left, daily, requesting, error, onGet, onView }) {
+  const status = review?.status
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-b border-indigo-500/30 bg-indigo-500/10 px-4 py-2 text-sm">
+      {review && status !== 'failed' ? (
+        <button onClick={onView} className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500">
+          {status === 'pending' ? 'Review loading...' : '✨ View AI Review'}
+        </button>
+      ) : (
+        <button
+          onClick={onGet}
+          disabled={requesting || left === 0}
+          className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {requesting ? 'Asking the AI...' : status === 'failed' ? 'Review not available · Try again' : '✨ Get AI Review'}
+        </button>
+      )}
+      <span className="text-slate-400">
+        {left === null || left === undefined ? `${daily} free reviews a day` : `${left} of ${daily} left today`}
+      </span>
+      {error && <span className="text-red-300">{error}</span>}
     </div>
   )
 }

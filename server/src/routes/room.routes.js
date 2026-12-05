@@ -14,6 +14,7 @@ import { getProblem, runCode, submitCode } from '../controllers/judge.controller
 import { endBattle, getBattle } from '../controllers/battle.controller.js'
 import { exportResults } from '../controllers/export.controller.js'
 import { getAntiCheatReport } from '../controllers/anticheat.controller.js'
+import { getBattleReviews, retryBattleReview } from '../controllers/review.controller.js'
 import { notAdmin, protect, requireRole } from '../middleware/auth.js'
 
 const router = Router()
@@ -43,5 +44,9 @@ router.get('/:code/battle', getBattle)
 router.post('/:code/end', endBattle)
 router.get('/:code/results/export', exportResults) // M11: ?format=csv or xlsx (host only)
 router.get('/:code/anticheat', getAntiCheatReport) // M12: suspicious activity + plagiarism (host or admin)
+
+// AI code reviews (M9): your own, or every one for the host and admins
+router.get('/:code/reviews', getBattleReviews)
+router.post('/:code/reviews/retry', retryBattleReview)
 
 export default router

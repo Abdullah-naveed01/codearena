@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import AiReview from '../models/AiReview.js'
 import Battle from '../models/Battle.js'
 import PracticeSubmission from '../models/PracticeSubmission.js'
 import Problem from '../models/Problem.js'
@@ -124,6 +125,7 @@ export async function deleteProblem(req, res) {
   const deleted = await Problem.deleteOne({ _id: id })
   if (!deleted.deletedCount) throw new AppError(404, 'Problem not found')
   const practice = await PracticeSubmission.deleteMany({ problem: id })
+  await AiReview.deleteMany({ kind: 'practice', problemId: id.toString() }) // M9: their AI reviews go too
   forgetProblem(id)
   res.json({ message: 'Problem deleted', practiceSubmissionsDeleted: practice.deletedCount })
 }

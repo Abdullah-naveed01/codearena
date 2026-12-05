@@ -8,6 +8,7 @@ import { judgeSubmission } from '../judge/judge.js'
 import { getOnlineIds, lobbyChannel } from '../../sockets/lobby.js'
 import { calculateRatingChanges, rankPlayers, STARTING_RATING } from './scoring.js'
 import { checkBattlePlagiarism, checkMissedBattles } from '../anticheat/plagiarismCheck.js'
+import { queueBattleReviews, resumeReviews } from '../ai/reviewQueue.js'
 
 /*
   The battle engine (M7). The server owns the clock:
@@ -221,6 +222,8 @@ export async function finishBattle(code) {
 
     // M12: compare everyone's submissions. In the background: the results page does not wait for it.
     checkBattlePlagiarism(battle._id).catch((err) => console.error(`Plagiarism check failed for ${code}:`, err))
+    // M9: an AI review of each player's best submission, written in the background (results open at once)
+    queueBattleReviews(battle._id).catch((err) => console.error(`Queueing AI reviews failed for ${code}:`, err))
   } finally {
     finishing.delete(code)
   }
@@ -457,6 +460,8 @@ export async function resumeBattles() {
 
     // M12: battles that ended just before a restart may have missed their plagiarism check
     checkMissedBattles().catch((err) => console.error('Plagiarism check after restart failed:', err.message))
+    // M9: reviews still waiting, and battles that ended just before the restart
+    resumeReviews().catch((err) => console.error('Resuming AI reviews failed:', err.message))
   } catch (err) {
     console.error('Could not resume battles:', err.message)
   }

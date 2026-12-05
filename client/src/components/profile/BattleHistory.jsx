@@ -2,16 +2,19 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import api, { parseApiError } from '../../api/client.js'
 import { formatRatingChange, ratingChangeColor } from '../../utils/format.js'
+import BattleReviewModal from '../review/BattleReviewModal.jsx'
 
 const MEDALS = { 1: '🥇', 2: '🥈', 3: '🥉' }
 
 // The user's finished battles, newest first, 10 per page (loaded page by page from the server).
 // Clicking a row opens that battle's Results page.
-export default function BattleHistory({ userId }) {
+// canViewReviews (M9): a "View AI Review" button per battle (your own profile, or an admin).
+export default function BattleHistory({ userId, canViewReviews = false, isMe = false }) {
   const navigate = useNavigate()
   const [page, setPage] = useState(1)
   const [data, setData] = useState(null) // { battles, page, totalPages, total }
   const [error, setError] = useState('')
+  const [reviewOf, setReviewOf] = useState(null) // the history row whose AI review is open
 
   useEffect(() => {
     let cancelled = false
@@ -48,6 +51,7 @@ export default function BattleHistory({ userId }) {
                   <th className="px-4 py-3">Tests passed</th>
                   <th className="px-4 py-3">Attempts</th>
                   <th className="px-4 py-3">Rating</th>
+                  {canViewReviews && <th className="px-4 py-3">AI Review</th>}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-700/60">
@@ -76,6 +80,24 @@ export default function BattleHistory({ userId }) {
                     <td className={`px-4 py-3 font-medium tabular-nums ${ratingChangeColor(b.ratingChange)}`}>
                       {formatRatingChange(b.ratingChange)}
                     </td>
+                    {canViewReviews && (
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        {b.bestVerdict ? (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              setReviewOf(b)
+                            }}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            className="rounded-md border border-indigo-500/50 px-3 py-1 text-indigo-300 hover:bg-indigo-500/15"
+                          >
+                            ✨ View AI Review
+                          </button>
+                        ) : (
+                          <span className="text-slate-500">No submission</span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -102,6 +124,16 @@ export default function BattleHistory({ userId }) {
             </button>
           </div>
         </>
+      )}
+      {reviewOf && (
+        <BattleReviewModal
+          code={reviewOf.code}
+          userId={userId}
+          title={reviewOf.problemTitle}
+          endedAt={reviewOf.endedAt}
+          canRetry={isMe}
+          onClose={() => setReviewOf(null)}
+        />
       )}
     </section>
   )

@@ -6,6 +6,7 @@ import { connectDB } from './config/db.js'
 import { registerSockets } from './sockets/index.js'
 import { initBattleEngine, resumeBattles } from './services/battle/battleEngine.js'
 import { startPoolRefiller } from './services/problems/problemPool.js'
+import { initReviewQueue } from './services/ai/reviewQueue.js'
 
 if (!env.JWT_SECRET) {
   console.error('JWT_SECRET is missing. Add it to server/.env (see .env.example).')
@@ -22,6 +23,7 @@ registerSockets(io)
 // Lets controllers send socket events: req.app.get('io')
 app.set('io', io)
 initBattleEngine(io)
+initReviewQueue(io) // M9: sends review:update when an AI review is ready
 
 await connectDB()
 // Battles that were running when the server stopped: restart their timers

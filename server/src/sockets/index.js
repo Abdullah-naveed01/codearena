@@ -3,6 +3,7 @@ import { verifyToken } from '../utils/token.js'
 import { registerLobbyHandlers, userChannel } from './lobby.js'
 import { registerBattleHandlers } from './battle.js'
 import { registerAntiCheatHandlers } from './anticheat.js'
+import { registerReviewHandlers } from './review.js'
 
 export function registerSockets(io) {
   // Every socket must send its JWT: io({ auth: { token } })
@@ -31,5 +32,6 @@ export function registerSockets(io) {
     registerLobbyHandlers(io, socket)
     registerBattleHandlers(io, socket)
     registerAntiCheatHandlers(io, socket)
+    registerReviewHandlers(io, socket)
   })
 }

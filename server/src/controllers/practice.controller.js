@@ -6,6 +6,7 @@ import AppError from '../utils/AppError.js'
 import { getProblemById, toPublicProblem } from '../problems/index.js'
 import { judgeSubmission, runExamples } from '../services/judge/judge.js'
 import { oneAtATime, readCode } from '../utils/codeRequest.js'
+import { PRACTICE_DAILY_LIMIT, practiceReviewsLeft } from './review.controller.js'
 
 /*
   Practice Mode & Problem Bank (M10): solo practice on saved problems.
@@ -118,6 +119,8 @@ export async function getPracticeProblem(req, res) {
     problem: toPublicProblem(problem),
     solved: await PracticeSubmission.exists({ user: req.user._id, problem: problem.id, verdict: 'accepted' }).then(Boolean),
     submissions: submissions.map(toPublicSubmission),
+    aiReviewsLeft: await practiceReviewsLeft(req.user._id), // M9: "Get AI Review" left today
+    aiReviewDailyLimit: PRACTICE_DAILY_LIMIT,
   })
 }
 

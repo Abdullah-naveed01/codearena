@@ -9,6 +9,10 @@ import SuspiciousBadge from '../../components/battle/SuspiciousBadge.jsx'
 import IntegrityPanel from '../../components/battle/IntegrityPanel.jsx'
 import useAntiCheatReport from '../../hooks/useAntiCheatReport.js'
 import { homePath, isAdmin } from '../../utils/roles.js'
+import useBattleReviews from '../../hooks/useBattleReviews.js'
+import ReviewModal from '../../components/review/ReviewModal.jsx'
+import ReviewCell from '../../components/review/ReviewCell.jsx'
+import { reviewState } from '../../components/review/reviewState.js'
 
 const END_REASONS = {
   time_up: 'time ran out',
@@ -29,6 +33,12 @@ export default function Results() {
   // M12: suspicious activity and plagiarism, for the host and admins only (never other players)
   const canReview = Boolean(battle && battle.status === 'ended' && (battle.hostId === user.id || user.role === 'admin'))
   const integrity = useAntiCheatReport(roomCode, { enabled: canReview, waitForPlagiarism: true })
+  // M9: AI code reviews, written in the background and shown here when ready (own review; host/admin: all)
+  const ended = battle?.status === 'ended'
+  const aiReviews = useBattleReviews(roomCode, { enabled: ended })
+  const [openReviewId, setOpenReviewId] = useState(null) // the player whose review is open
+  const [retrying, setRetrying] = useState(false)
+  const [reviewError, setReviewError] = useState('')
 
   useEffect(() => {
     let cancelled = false
@@ -72,6 +82,22 @@ export default function Results() {
   }
 
   const me = battle.leaderboard.find((p) => p.userId === user.id)
+  // Your own review, or every review for the host / admins
+  const canSeeReview = (p) => p.userId === user.id || aiReviews.canSeeAll
+  const stateOf = (p) => reviewState(aiReviews.reviews[p.userId], { hasSubmission: p.bestVerdict !== null, endedAt: battle.endedAt })
+  const openPlayer = battle.leaderboard.find((p) => p.userId === openReviewId)
+
+  const retryReview = async () => {
+    setRetrying(true)
+    setReviewError('')
+    try {
+      await aiReviews.retry()
+    } catch (err) {
+      setReviewError(parseApiError(err).message)
+    } finally {
+      setRetrying(false)
+    }
+  }
   // The host (and admins) can download the results as CSV or Excel (M11)
   const canExport = battle.hostId === user.id || user.role === 'admin'
 
@@ -130,6 +156,7 @@ export default function Results() {
                   Suspicious
                 </th>
               )}
+              <th className="px-4 py-3">AI Review</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-700/60">
@@ -163,6 +190,18 @@ export default function Results() {
                     <SuspiciousBadge counts={integrity.report?.counts[p.userId]} />
                   </td>
                 )}
+                <td className="px-4 py-3 whitespace-nowrap">
+                  {canSeeReview(p) ? (
+                    <ReviewCell
+                      state={aiReviews.loaded ? stateOf(p) : 'loading'}
+                      onOpen={() => setOpenReviewId(p.userId)}
+                      onRetry={p.userId === user.id ? retryReview : undefined}
+                      retrying={retrying}
+                    />
+                  ) : (
+                    <span className="text-slate-600">—</span>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -174,6 +213,19 @@ export default function Results() {
         Each player's best submission counts. Ranking: most tests passed first; ties go to whoever reached that score first. Time taken is from the start of
         the battle to the best submission.
       </p>
+
+      {reviewError && <p className="rounded-md bg-red-500/15 border border-red-500/40 px-4 py-3 text-red-300">{reviewError}</p>}
+
+      {openPlayer && (
+        <ReviewModal
+          title={`${openPlayer.name}${openPlayer.userId === user.id ? ' (you)' : ''}`}
+          subtitle={battle.problem.title}
+          review={aiReviews.reviews[openPlayer.userId] ?? null}
+          onRetry={openPlayer.userId === user.id ? retryReview : undefined}
+          retrying={retrying}
+          onClose={() => setOpenReviewId(null)}
+        />
+      )}
 
       {canReview && (
         <IntegrityPanel
