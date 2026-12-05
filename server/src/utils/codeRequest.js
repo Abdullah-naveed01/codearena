@@ -1,4 +1,5 @@
 import AppError from './AppError.js'
+import { userChannel } from '../sockets/lobby.js'
 
 // Shared by battle and practice Run / Submit
 
@@ -33,5 +34,22 @@ export async function oneAtATime(userId, job) {
     return await job()
   } finally {
     busyUsers.delete(key)
+  }
+}
+
+/*
+  Live judging progress for the player who pressed Run / Submit: judge:progress { stage, seconds, backend }
+  on their own user:<id> channel (one job per user at a time, so no id is needed).
+  At most one update per second (the judge reports on every poll).
+*/
+export function progressFor(req) {
+  const io = req.app.get('io')
+  const channel = userChannel(req.user._id.toString())
+  let last = null
+  return (progress) => {
+    const key = `${progress.stage}|${progress.seconds}|${progress.backend}`
+    if (key === last) return
+    last = key
+    io.to(channel).emit('judge:progress', progress)
   }
 }

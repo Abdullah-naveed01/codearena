@@ -5,7 +5,7 @@ import { normalizeRoomCode } from '../utils/roomCode.js'
 import { getProblemForRoom, toPublicProblem } from '../problems/index.js'
 import { runExamples } from '../services/judge/judge.js'
 import { GRACE_PERIOD_MS, isDone, judgeAndRecord } from '../services/battle/battleEngine.js'
-import { oneAtATime, readCode } from '../utils/codeRequest.js'
+import { oneAtATime, progressFor, readCode } from '../utils/codeRequest.js'
 
 async function findRoom(rawCode) {
   const room = await Room.findOne({ code: normalizeRoomCode(rawCode) })
@@ -60,7 +60,7 @@ export async function runCode(req, res) {
     throw new AppError(400, me.bestVerdict === 'accepted' ? 'You already solved this problem' : 'No attempts left')
   }
   const problem = await getProblemForRoom(room)
-  const result = await oneAtATime(req.user._id, () => runExamples(problem, language, code))
+  const result = await oneAtATime(req.user._id, () => runExamples(problem, language, code, { onProgress: progressFor(req) }))
   res.json({ result })
 }
 
@@ -72,6 +72,6 @@ export async function submitCode(req, res) {
   const { room, language, code } = await readSubmission(req)
   const battle = await findLiveBattle(room)
   const userId = req.user._id.toString()
-  const result = await oneAtATime(userId, () => judgeAndRecord({ room, battle, userId, language, code }))
+  const result = await oneAtATime(userId, () => judgeAndRecord({ room, battle, userId, language, code, onProgress: progressFor(req) }))
   res.json({ result })
 }

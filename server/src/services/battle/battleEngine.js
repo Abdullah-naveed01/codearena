@@ -3,8 +3,10 @@ import Room from '../../models/Room.js'
 import Submission from '../../models/Submission.js'
 import User from '../../models/User.js'
 import AppError from '../../utils/AppError.js'
+import { env } from '../../config/env.js'
 import { getProblemForRoom } from '../../problems/index.js'
 import { judgeSubmission } from '../judge/judge.js'
+import { judgeCancelled } from '../judge/judge0.js'
 import { getOnlineIds, lobbyChannel } from '../../sockets/lobby.js'
 import { calculateRatingChanges, rankPlayers, STARTING_RATING } from './scoring.js'
 import { checkBattlePlagiarism, checkMissedBattles } from '../anticheat/plagiarismCheck.js'
@@ -30,10 +32,16 @@ import { queueBattleReviews, resumeReviews } from '../ai/reviewQueue.js'
 export const GRACE_PERIOD_MS = 3000
 const TIMER_SYNC_INTERVAL_MS = 15_000
 const AUTO_SUBMITS_AT_ONCE = 3 // do not send every player's code to Judge0 at the same moment
+// Ending a battle waits at most this long for the judge (submissions being judged + auto-submits).
+// After that the unfinished judging is cancelled and the results are saved anyway.
+const finishMaxWaitMs = () => env.JUDGE_MAX_WAIT_SECONDS * 1000
+const CANCEL_SETTLE_MS = 15_000 // after cancelling: time for the cancelled jobs to stop
+const FINISH_RETRY_MS = 15_000 // finishing failed (e.g. a database error): try again after this
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 let io = null
 const endTimers = new Map() // room code -> { timeout, endsAt }
-const activeJobs = new Map() // room code -> Map(userId -> promise of a submission being judged)
+const activeJobs = new Map() // room code -> Map(userId -> { work, controller }) of submissions being judged
 const finishing = new Set() // room codes whose battle is being finished right now
 
 export function initBattleEngine(socketServer) {
@@ -87,6 +95,7 @@ export function toPublicBattle(battle, onlineIds = new Set()) {
         timeTakenMs: p.bestPassed > 0 ? p.bestAt.getTime() - startedAt : null,
         attempts: p.submissions, // Submit attempts used
         status: playerStatus(p, judging.has(id), battle.maxAttempts),
+        notJudged: Boolean(p.notJudged), // final code not judged: the judge did not answer in time
         online: onlineIds.has(id),
         ratingBefore: p.ratingBefore,
         ratingAfter: p.ratingAfter,
@@ -194,8 +203,12 @@ export async function endIfEveryoneDone(code) {
   1. Mark it "finishing" (no more submissions; players see "judging final submissions").
   2. Wait for submissions that are still being judged.
   3. Auto-submit each player's latest code.
+     Steps 2 + 3 wait at most JUDGE_MAX_WAIT_SECONDS together. Whatever the judge has not answered by
+     then is cancelled (the attempt is given back) and those players are marked "not judged".
   4. Rank the players, update ratings, save the results.
   5. Close the room and send everyone to the results page.
+  If something fails (e.g. the database), it tries again a little later, so a battle never stays
+  "finishing" for ever.
 */
 export async function finishBattle(code) {
   if (finishing.has(code)) return
@@ -212,8 +225,10 @@ export async function finishBattle(code) {
     if (!battle) return
     await emitBattleUpdate(code)
 
-    await Promise.allSettled([...(activeJobs.get(code)?.values() ?? [])])
-    await autoSubmitLatestCode(battle._id)
+    const deadline = Date.now() + finishMaxWaitMs()
+    await waitForJobs(code, deadline)
+    const notJudged = await autoSubmitLatestCode(battle._id, deadline)
+    if (notJudged.length) await markNotJudged(battle, notJudged)
     await saveResults(battle._id)
 
     await Room.updateOne({ code }, { status: 'ended' })
@@ -224,14 +239,54 @@ export async function finishBattle(code) {
     checkBattlePlagiarism(battle._id).catch((err) => console.error(`Plagiarism check failed for ${code}:`, err))
     // M9: an AI review of each player's best submission, written in the background (results open at once)
     queueBattleReviews(battle._id).catch((err) => console.error(`Queueing AI reviews failed for ${code}:`, err))
+  } catch (err) {
+    console.error(`Battle ${code}: finishing failed (${err.message}); trying again in ${FINISH_RETRY_MS / 1000} s`)
+    setTimeout(() => finishBattle(code).catch(() => {}), FINISH_RETRY_MS).unref()
   } finally {
     finishing.delete(code)
   }
 }
 
+// Resolves when `promise` settles or at `deadline` (a time in ms), whichever comes first. true = settled.
+async function settledBy(promise, deadline) {
+  let timer
+  const timeout = new Promise((resolve) => (timer = setTimeout(() => resolve(false), Math.max(0, deadline - Date.now()))))
+  const settled = promise.then(() => true, () => true)
+  const result = await Promise.race([settled, timeout])
+  clearTimeout(timer)
+  return result
+}
+
+// Cancel every submission of this room still being judged. Each cancelled job gives its attempt back.
+function cancelJobs(code) {
+  const jobs = [...(activeJobs.get(code)?.values() ?? [])]
+  jobs.forEach((job) => job.controller.abort())
+  return jobs.length
+}
+
+// Step 2: wait for submissions still being judged, at most until the deadline, then cancel the rest
+async function waitForJobs(code, deadline) {
+  const pending = Promise.allSettled([...(activeJobs.get(code)?.values() ?? [])].map((job) => job.work))
+  if (await settledBy(pending, deadline)) return
+  console.warn(`Battle ${code}: the judge did not answer in ${finishMaxWaitMs() / 1000} s; cancelling ${cancelJobs(code)} submission(s)`)
+  await settledBy(pending, Date.now() + CANCEL_SETTLE_MS)
+}
+
+// "Not judged (judge unavailable)" on the results for these players (no attempt was used for it)
+async function markNotJudged(battle, userIds) {
+  await Battle.updateOne(
+    { _id: battle._id },
+    { $set: { 'participants.$[p].notJudged': true } },
+    { arrayFilters: [{ 'p.user': { $in: userIds } }] }
+  )
+  console.warn(`Battle ${battle.code}: ${userIds.length} player(s) not judged (judge unavailable)`)
+}
+
 // Judge the code each player had in their editor when time ran out, unless it was already submitted
 // Players who solved it or used every attempt are skipped; otherwise this uses one of their attempts.
-async function autoSubmitLatestCode(battleId) {
+// Stops at the deadline: code the judge has not judged by then is cancelled (attempt given back).
+// Returns the ids of players whose code could not be judged (judge slow, down or cancelled).
+async function autoSubmitLatestCode(battleId, deadline) {
   const battle = await Battle.findById(battleId) // fresh: includes the submissions that just finished
   const room = await Room.findById(battle.room)
   const problem = await getProblemForRoom(room)
@@ -247,15 +302,30 @@ async function autoSubmitLatestCode(battleId) {
     toSubmit.push({ userId: p.user.toString(), language, code })
   }
 
-  for (let i = 0; i < toSubmit.length; i += AUTO_SUBMITS_AT_ONCE) {
-    const group = toSubmit.slice(i, i + AUTO_SUBMITS_AT_ONCE)
-    const results = await Promise.allSettled(
-      group.map((s) => judgeAndRecord({ room, battle, ...s, auto: true, submittedAt: battle.endsAt }))
-    )
-    results.forEach((r, j) => {
-      if (r.status === 'rejected') console.error(`Auto-submit failed for ${group[j].userId}:`, r.reason.message)
-    })
+  // A few at a time; a submission not started by the deadline is not judged at all
+  const notJudged = []
+  let next = 0
+  const worker = async () => {
+    while (next < toSubmit.length) {
+      const s = toSubmit[next++]
+      if (Date.now() >= deadline) {
+        notJudged.push(s.userId)
+        continue
+      }
+      try {
+        await judgeAndRecord({ room, battle, ...s, auto: true, submittedAt: battle.endsAt })
+      } catch (err) {
+        console.error(`Auto-submit failed for ${s.userId}:`, err.message)
+        if (err.judgeFailure) notJudged.push(s.userId)
+      }
+    }
   }
+  const all = Promise.all(Array.from({ length: Math.min(AUTO_SUBMITS_AT_ONCE, toSubmit.length) }, worker))
+  if (!(await settledBy(all, deadline))) {
+    console.warn(`Battle ${room.code}: auto-submits not judged in time; cancelling ${cancelJobs(room.code)}`)
+    await settledBy(all, Date.now() + CANCEL_SETTLE_MS)
+  }
+  return notJudged
 }
 
 async function saveResults(battleId) {
@@ -332,13 +402,19 @@ async function returnAttempt(battle, userId) {
   auto-submit. Uses one attempt (throws if none are left). While it runs the player shows as
   "judging", and finishBattle waits for it. battle: needs _id and maxAttempts.
 */
-export async function judgeAndRecord({ room, battle, userId, language, code, auto = false, submittedAt = new Date() }) {
+// onProgress (optional): live "In queue... 12 s" updates for the player. A failure of the judge itself
+// gives the attempt back (returnAttempt), so a slow or broken judge never costs the player an attempt.
+export async function judgeAndRecord({ room, battle, userId, language, code, auto = false, submittedAt = new Date(), onProgress }) {
   await takeAttempt(battle, userId)
 
+  // finishBattle can cancel this judging when the judge takes too long (controller.abort())
+  const controller = new AbortController()
   const work = (async () => {
     let result
     try {
-      result = await judgeSubmission(await getProblemForRoom(room), language, code)
+      result = await judgeSubmission(await getProblemForRoom(room), language, code, { onProgress, signal: controller.signal })
+      // Cancelled while the answer was arriving: the battle is being closed, do not record it
+      if (controller.signal.aborted) throw judgeCancelled()
     } catch (err) {
       await returnAttempt(battle, userId)
       throw err
@@ -349,11 +425,12 @@ export async function judgeAndRecord({ room, battle, userId, language, code, aut
 
   if (!activeJobs.has(room.code)) activeJobs.set(room.code, new Map())
   const jobs = activeJobs.get(room.code)
-  jobs.set(userId, work)
+  const job = { work, controller }
+  jobs.set(userId, job)
   emitBattleUpdateLater(room.code) // shows "judging..."
 
   const done = () => {
-    if (jobs.get(userId) === work) jobs.delete(userId)
+    if (jobs.get(userId) === job) jobs.delete(userId)
     emitBattleUpdateLater(room.code) // new leaderboard
     endIfEveryoneDone(room.code).catch((err) => console.error(`Could not end battle ${room.code}:`, err))
   }
@@ -441,11 +518,29 @@ export async function readmitPlayer(battle, user) {
 
 /* ---------- Server start ---------- */
 
+/*
+  An attempt is taken before judging and given back if the judge fails. If the server stopped while a
+  submission was being judged, neither happened: the attempt is still taken but no submission was saved.
+  At start nothing is being judged, so every player's attempts = their saved submissions.
+*/
+async function giveBackLostAttempts(battleId) {
+  const battle = await Battle.findById(battleId).select('code participants.user participants.submissions')
+  const counts = await Submission.aggregate([{ $match: { battle: battle._id } }, { $group: { _id: '$user', n: { $sum: 1 } } }])
+  const saved = new Map(counts.map((c) => [c._id.toString(), c.n]))
+  const fixes = battle.participants
+    .map((p, index) => ({ index, name: p.user.toString(), used: p.submissions, saved: saved.get(p.user.toString()) ?? 0 }))
+    .filter((p) => p.used > p.saved)
+  if (!fixes.length) return
+  await Battle.updateOne({ _id: battleId }, { $set: Object.fromEntries(fixes.map((f) => [`participants.${f.index}.submissions`, f.saved])) })
+  console.log(`Battle ${battle.code}: gave back ${fixes.reduce((sum, f) => sum + f.used - f.saved, 0)} attempt(s) lost in a restart`)
+}
+
 // After a server restart, pick up the timers of battles that were running
 export async function resumeBattles() {
   try {
     const battles = await Battle.find({ status: { $in: ['live', 'finishing'] } }).select('code endsAt status')
     for (const battle of battles) {
+      await giveBackLostAttempts(battle._id)
       if (battle.status === 'finishing') {
         finishBattle(battle.code).catch((err) => console.error(`Could not finish battle ${battle.code}:`, err))
       } else {

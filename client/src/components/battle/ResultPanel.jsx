@@ -1,14 +1,20 @@
 import { useState } from 'react'
 import { VERDICTS } from '../../constants/verdicts.js'
+import useJudgeProgress, { describeProgress } from '../../hooks/useJudgeProgress.js'
 
-// Shown under the editor: output of "Run", or the verdict of "Submit"
+// Shown under the editor: output of "Run", or the verdict of "Submit".
+// While judging: live progress from the server ("In queue... 12 s").
 export default function ResultPanel({ judging, result }) {
+  const progress = describeProgress(useJudgeProgress(Boolean(judging)))
   return (
     <div className="h-full overflow-y-auto p-4 text-sm">
       {judging ? (
-        <p className="text-slate-400 animate-pulse">
-          {judging === 'run' ? 'Running your code on the examples...' : 'Judging your code on all tests...'}
-        </p>
+        <div className="space-y-1">
+          <p className="text-slate-400 animate-pulse">
+            {judging === 'run' ? 'Running your code on the examples...' : 'Judging your code on all tests...'}
+          </p>
+          {progress && <p className="tabular-nums text-slate-300">{progress}</p>}
+        </div>
       ) : !result ? (
         <p className="text-slate-500">
           <span className="text-slate-300">Run</span> checks your code on the examples.{' '}

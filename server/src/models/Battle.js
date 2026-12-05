@@ -28,6 +28,10 @@ const participantSchema = new mongoose.Schema(
       savedAt: { type: Date, default: null },
     },
 
+    // The battle ended before the judge could judge this player's final code (judge slow or down).
+    // No attempt was used for it; Results shows "Not judged (judge unavailable)".
+    notJudged: { type: Boolean, default: false },
+
     // Filled in when the battle ends
     rank: { type: Number, default: null },
     ratingBefore: { type: Number, default: null },

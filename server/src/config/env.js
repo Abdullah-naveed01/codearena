@@ -26,7 +26,17 @@ export const env = {
   PROBLEM_POOL_REFILL_MINUTES: numberSetting('PROBLEM_POOL_REFILL_MINUTES', 3), // at most one new problem this often
   PROBLEM_POOL_DAILY_CALLS: numberSetting('PROBLEM_POOL_DAILY_CALLS', 24), // Gemini requests the pool may use per day
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
-  // Code judge (M6): the Judge0 API. See .env.example for the options.
+  // Code judge (M6). JUDGE_MODE: 'judge0' (default, sandboxed, remote) or 'local' (DEVELOPMENT ONLY:
+  // runs code on this computer with node / python / g++, see services/judge/localRunner.js).
+  JUDGE_MODE: (process.env.JUDGE_MODE || 'judge0').trim().toLowerCase(),
+  // Judge0 backends, tried in order: if one times out or fails, the next one is asked
   JUDGE0_URL: process.env.JUDGE0_URL || 'https://judge0-ce.p.rapidapi.com',
   JUDGE0_API_KEY: process.env.JUDGE0_API_KEY,
+  JUDGE0_FALLBACK_URL: process.env.JUDGE0_FALLBACK_URL || '',
+  JUDGE0_FALLBACK_API_KEY: process.env.JUDGE0_FALLBACK_API_KEY || '',
+  // How long to wait for one batch of tests on one backend before retrying / failing over
+  JUDGE_MAX_WAIT_SECONDS: numberSetting('JUDGE_MAX_WAIT_SECONDS', 120),
+  // Local mode: the commands to use (found automatically when empty: python3 / python / py -3, g++)
+  LOCAL_PYTHON: process.env.LOCAL_PYTHON || '',
+  LOCAL_GXX: process.env.LOCAL_GXX || 'g++',
 }

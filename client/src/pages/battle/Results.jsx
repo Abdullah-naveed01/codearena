@@ -177,6 +177,12 @@ export default function Results() {
                 <td className="px-4 py-3 text-slate-300 tabular-nums">{formatDuration(p.timeTakenMs)}</td>
                 <td className={`px-4 py-3 ${VERDICTS[p.bestVerdict]?.color ?? 'text-slate-500'}`}>
                   {VERDICTS[p.bestVerdict]?.label ?? 'No submission'}
+                  {/* The battle ended before the judge answered for their final code (no attempt was used) */}
+                  {p.notJudged && (
+                    <span className="block text-xs text-yellow-300" title="Their last code could not be judged before the battle closed. No attempt was used for it.">
+                      Not judged (judge unavailable)
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-slate-300 tabular-nums">
                   {p.attempts}/{battle.maxAttempts}

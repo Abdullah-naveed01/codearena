@@ -1,6 +1,7 @@
-// The code runner. Judge0 for now; to switch (e.g. to Docker), change only this import
-// to another file that exports runTests() with the same inputs and result shape.
-import { runTests } from './judge0.js'
+// The code runner: Judge0 (default) or the local runner (JUDGE_MODE=local, development only).
+// runner.js picks one; both have the same runTests() inputs and result shape.
+// options.onProgress({ stage, seconds, backend }) reports waiting progress ("In queue... 12 s").
+import { runTests } from './runner.js'
 
 // Limits for every run
 export const LIMITS = {
@@ -60,8 +61,8 @@ function shorten(text) {
   "Run": run the code on the visible examples and show everything.
   Returns { compileError } or { examples: [{ input, expectedOutput, output, stderr, verdict, message, timeMs }] }
 */
-export async function runExamples(problem, language, code) {
-  const result = await runTests(language, code, problem.examples.map((e) => e.input), LIMITS)
+export async function runExamples(problem, language, code, options = {}) {
+  const result = await runTests(language, code, problem.examples.map((e) => e.input), LIMITS, options)
   if (result.compileError !== null) {
     return { compileError: shorten(result.compileError) }
   }
@@ -86,14 +87,14 @@ export async function runExamples(problem, language, code) {
   Details are only shown for a failed example. For a hidden test the player only learns
   its number and the verdict, so hidden tests (inputs, outputs, error text) never leak.
 */
-export async function judgeSubmission(problem, language, code) {
+export async function judgeSubmission(problem, language, code, options = {}) {
   const tests = [
     ...problem.examples.map((e) => ({ input: e.input, output: e.output, hidden: false })),
     ...problem.hiddenTests.map((t) => ({ input: t.input, output: t.output, hidden: true })),
   ]
   const total = tests.length
 
-  const result = await runTests(language, code, tests.map((t) => t.input), LIMITS)
+  const result = await runTests(language, code, tests.map((t) => t.input), LIMITS, options)
   if (result.compileError !== null) {
     return {
       verdict: VERDICTS.COMPILE_ERROR,

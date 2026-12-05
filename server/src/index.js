@@ -7,11 +7,15 @@ import { registerSockets } from './sockets/index.js'
 import { initBattleEngine, resumeBattles } from './services/battle/battleEngine.js'
 import { startPoolRefiller } from './services/problems/problemPool.js'
 import { initReviewQueue } from './services/ai/reviewQueue.js'
+import { describeJudge } from './services/judge/runner.js'
 
 if (!env.JWT_SECRET) {
   console.error('JWT_SECRET is missing. Add it to server/.env (see .env.example).')
   process.exit(1)
 }
+
+// Which code judge is used (and a loud warning for JUDGE_MODE=local)
+describeJudge()
 
 const server = http.createServer(app)
 

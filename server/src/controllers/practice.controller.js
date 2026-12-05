@@ -5,7 +5,7 @@ import PracticeSubmission from '../models/PracticeSubmission.js'
 import AppError from '../utils/AppError.js'
 import { getProblemById, toPublicProblem } from '../problems/index.js'
 import { judgeSubmission, runExamples } from '../services/judge/judge.js'
-import { oneAtATime, readCode } from '../utils/codeRequest.js'
+import { oneAtATime, progressFor, readCode } from '../utils/codeRequest.js'
 import { PRACTICE_DAILY_LIMIT, practiceReviewsLeft } from './review.controller.js'
 
 /*
@@ -129,7 +129,7 @@ export async function getPracticeProblem(req, res) {
 export async function runPractice(req, res) {
   const problem = await loadPracticeProblem(req.params.id)
   const { language, code } = readCode(req.body, LANGUAGES)
-  const result = await oneAtATime(req.user._id, () => runExamples(problem, language, code))
+  const result = await oneAtATime(req.user._id, () => runExamples(problem, language, code, { onProgress: progressFor(req) }))
   res.json({ result })
 }
 
@@ -140,7 +140,7 @@ export async function runPractice(req, res) {
 export async function submitPractice(req, res) {
   const problem = await loadPracticeProblem(req.params.id)
   const { language, code } = readCode(req.body, LANGUAGES)
-  const result = await oneAtATime(req.user._id, () => judgeSubmission(problem, language, code))
+  const result = await oneAtATime(req.user._id, () => judgeSubmission(problem, language, code, { onProgress: progressFor(req) }))
   if (req.user.role === 'admin') {
     return res.json({ result, submission: null, counted: false })
   }
