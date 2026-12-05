@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "https://RENDER_URL/api/:path*" },
+    { "source": "/socket.io", "destination": "https://RENDER_URL/socket.io/" },
+    { "source": "/socket.io/:path*", "destination": "https://RENDER_URL/socket.io/:path*" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

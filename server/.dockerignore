@@ -1,0 +1,17 @@
+# Never copy secrets or local installs into the image
+node_modules
+.env
+.env.*
+!.env.example
+
+# Logs
+logs
+*.log
+npm-debug.log*
+
+# Git and editor files
+.git
+.gitignore
+.vscode
+Dockerfile
+.dockerignore
