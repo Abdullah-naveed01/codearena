@@ -41,11 +41,15 @@ Deploy in this order: **Atlas → Render → Vercel → back to Render** (set `C
    | `JWT_SECRET` | a long random string |
    | `GEMINI_API_KEY` | your Google AI Studio key |
    | `CLIENT_URL` | leave a placeholder for now; set it to the Vercel URL in step 4 |
-   | `JUDGE0_URL` | your Judge0 endpoint (when using Judge0) |
-   | `JUDGE0_API_KEY` | your Judge0 key (if it needs one) |
+   | `JUDGE_MODE` | `local`: run code inside the container (python3 and g++ are installed in the image) |
+   | `JUDGE_SANDBOX_USER` | `runner`: players' programs run as this low-privilege user (created in the Dockerfile) |
+   | `JUDGE0_URL` | not needed with `JUDGE_MODE=local` (only if you use Judge0 instead) |
+   | `JUDGE0_API_KEY` | not needed with `JUDGE_MODE=local` (only if you use Judge0 instead) |
    | `PORT` | **do not set it**: Render sets it itself, and the server reads `process.env.PORT` |
 
-   Choosing the judge: `JUDGE_MODE` is not in `.env.example`, and it defaults to `judge0`. Set `JUDGE_MODE=local` only if you accept the risk described in [Security note: local judge mode](#security-note-local-judge-mode).
+   `JUDGE_MODE` and `JUDGE_SANDBOX_USER` are not in `.env.example` (on a laptop you leave `JUDGE_SANDBOX_USER` out). Always set both together on Render: `JUDGE_MODE=local` without `JUDGE_SANDBOX_USER` runs players' code as the server's own user. See [Security note: local judge mode](#security-note-local-judge-mode).
+
+   After the deploy, the log should show `[judge] local sandbox: players' programs run as "runner" (uids 10000-10007, one per run)`. If it says `NOT AVAILABLE`, every Run/Submit fails until that is fixed.
 
 5. **Create Web Service**. When the deploy finishes, open `https://<your-service>.onrender.com/api/health` and check that it answers.
 6. Copy the Render URL **host name** (for example `codearena-xyz.onrender.com`, without `https://`).
@@ -102,9 +106,12 @@ The server allows that origin for CORS and Socket.io. Requests proxied by Vercel
 
 ## Security note: local judge mode
 
-`JUDGE_MODE=local` runs players' code **inside the server container**. Its protections only reduce the risk: a temp folder, a minimal environment, time and output limits, Node's permission model and a Python audit hook. **It is not a sandbox.** On a public deployment:
+With `JUDGE_MODE=local`, players' code runs **inside the server container**. With `JUDGE_SANDBOX_USER=runner` it is better isolated:
 
-- A C++ program runs as the same user as the server. It can read the app's files and the server process's environment through `/proc` (which includes `MONGO_URI`, `JWT_SECRET` and `GEMINI_API_KEY`), and it can open network connections.
-- Anyone who can sign up can submit code.
+- Every program (compile and run) starts as a separate low-privilege uid: `runner` (10000), or one of 10001-10007 so that runs at the same time do not share a uid.
+- That uid cannot read the app files (owned by root, mode `o=`), the server's environment (`/proc/<server pid>/environ` belongs to root), or other runs' folders (each run's temp folder is mode 700 and owned by its own uid).
+- Limits per program: the time limit (wall clock, plus a CPU-seconds backstop), memory (`ulimit -v` for Python and C++, Node's heap limit for JavaScript), 32 processes per uid (stops fork bombs), 16 MB per file, no core dumps.
+- After every run, all leftover processes of that uid are killed and its folder is deleted.
+- To start programs as another user, the server itself must run as **root** in the container (`server/docker/start.js`). Without `JUDGE_SANDBOX_USER` it drops to the non-root `node` user instead.
 
-For a public deployment, use Judge0 (`JUDGE_MODE` unset or `judge0`, with `JUDGE0_URL` / `JUDGE0_API_KEY`). Use local mode only for a short private demo, and change `JWT_SECRET`, the Atlas password and the Gemini key afterwards.
+What it still does **not** do: block network access (a program can open outgoing connections), or give the strong isolation of a real sandbox such as Judge0 (separate kernel namespaces, no network). It also shares the container's CPU and memory with the server. For a deployment that strangers use for a long time, Judge0 is still the safer choice (`JUDGE_MODE` unset or `judge0`, with `JUDGE0_URL` / `JUDGE0_API_KEY`).

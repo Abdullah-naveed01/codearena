@@ -37,6 +37,15 @@ export function describeJudge() {
       line,
     ].join('\n')
   )
+  if (env.JUDGE_SANDBOX_USER) {
+    try {
+      const sandbox = local.sandboxConfig()
+      const lastUid = sandbox.baseUid + sandbox.slots - 1
+      console.log(`[judge] local sandbox: players' programs run as "${env.JUDGE_SANDBOX_USER}" (uids ${sandbox.baseUid}-${lastUid}, one per run)`)
+    } catch (err) {
+      console.error(`[judge] local sandbox: NOT AVAILABLE - ${err.message}. Every Run/Submit will fail until this is fixed.`)
+    }
+  }
   const tools = local.findLocalTools()
   for (const [name, tool] of Object.entries(tools)) {
     console.log(tool.missing ? `[judge] local ${name}: MISSING - ${tool.missing}` : `[judge] local ${name}: ${tool.version} (${tool.command.join(' ')})`)

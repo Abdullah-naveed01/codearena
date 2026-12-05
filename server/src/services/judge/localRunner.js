@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -26,6 +27,16 @@ import { judgeCancelled } from './judge0.js'
     Windows has no simple per-process memory limit, so Python and C++ have none there.
   That is why the server prints a warning at start: never use this mode on a server or with people you do
   not trust. Judge0 (the default) runs code in a real sandbox.
+
+  Sandbox user (JUDGE_SANDBOX_USER, Docker on Linux only; see server/Dockerfile and docker/start.js):
+  when it is set, every program (compile and run) is started as a low-privilege user instead of the
+  server's own user. Each run gets its own uid: the user's uid plus a slot number (SANDBOX_SLOTS runs at
+  a time), so one player's program cannot see another run's folder or processes. Because the uid differs
+  from the server's, the program cannot read the server's files, nor /proc/<server pid>/environ
+  (the server's secrets). Extra limits per program: processes, file size, CPU seconds, no core dumps.
+  Every leftover process of that uid is killed after the run. Starting a program as another user needs
+  root, so the server runs as root in that container. Network access is NOT blocked.
+  Without JUDGE_SANDBOX_USER (e.g. on a Windows laptop) nothing of this applies: same behaviour as before.
 */
 
 const STARTUP_ALLOWANCE_MS = 500 // starting node / python takes ~50-150 ms on a laptop
@@ -141,22 +152,128 @@ function withMemoryLimit(command, args, memoryMb) {
   return ['/bin/sh', ['-c', `ulimit -v ${memoryMb * 1024} && exec "$0" "$@"`, command, ...args]]
 }
 
+// ---- Sandbox user (only when JUDGE_SANDBOX_USER is set) ----
+
+const SANDBOX_SLOTS = 8 // runs at the same time, each with its own uid (baseUid ... baseUid + 7)
+const SANDBOX_MAX_PROCESSES = 32 // per uid: stops fork bombs (g++ itself needs a few)
+const SANDBOX_MAX_FILE_BLOCKS = 32768 // largest file a program may write: 32768 x 512 bytes = 16 MB
+const SANDBOX_COMPILE_CPU_SECONDS = 60
+
+let sandbox // undefined: not checked yet; null: off; { baseUid, slots }: on
+
+/*
+  Checks the sandbox setup once. Throws (judge failure, 503) when JUDGE_SANDBOX_USER is set but the
+  sandbox cannot work, so code never runs as the server's own user by mistake.
+*/
+export function sandboxConfig() {
+  if (sandbox !== undefined) return sandbox
+  if (!env.JUDGE_SANDBOX_USER) return (sandbox = null)
+  const fail = (why) => {
+    throw Object.assign(new AppError(503, `Local judge: JUDGE_SANDBOX_USER is set but ${why}`), { judgeFailure: true })
+  }
+  if (process.platform !== 'linux') fail('this is not Linux')
+  if (process.getuid() !== 0) fail('the server is not running as root (needed to start programs as another user)')
+  const entry = readFileSync('/etc/passwd', 'utf8')
+    .split('\n')
+    .map((line) => line.split(':'))
+    .find((fields) => fields[0] === env.JUDGE_SANDBOX_USER)
+  if (!entry) fail(`the user "${env.JUDGE_SANDBOX_USER}" does not exist`)
+  const baseUid = Number(entry[2])
+  if (!Number.isInteger(baseUid) || baseUid < 1000) fail(`"${env.JUDGE_SANDBOX_USER}" is root or a system user (uid ${entry[2]})`)
+  return (sandbox = { baseUid, slots: SANDBOX_SLOTS })
+}
+
+// Slots (one uid each): a run waits when all are busy
+const freeSlots = Array.from({ length: SANDBOX_SLOTS }, (_, i) => i)
+const slotWaiters = []
+function takeSlot() {
+  if (freeSlots.length) return Promise.resolve(freeSlots.shift())
+  return new Promise((resolve) => slotWaiters.push(resolve))
+}
+function giveSlotBack(slot) {
+  const next = slotWaiters.shift()
+  if (next) next(slot)
+  else freeSlots.push(slot)
+}
+
+// The shell's ulimit commands for one sandboxed program (POSIX units: -f in 512-byte blocks).
+// dash (Debian's /bin/sh) names the process limit -p, bash -u: try both.
+function sandboxLimits(cpuSeconds) {
+  return [
+    'ulimit -c 0',
+    `{ ulimit -p ${SANDBOX_MAX_PROCESSES} 2>/dev/null || ulimit -u ${SANDBOX_MAX_PROCESSES}; }`,
+    `ulimit -f ${SANDBOX_MAX_FILE_BLOCKS}`,
+    `ulimit -t ${cpuSeconds}`,
+  ].join(' && ')
+}
+
+// Kills every process of one uid (programs that forked or detached themselves). Linux only: reads /proc.
+async function killAllProcessesOf(uid) {
+  for (let pass = 0; pass < 10; pass++) {
+    let found = 0
+    for (const name of await fs.readdir('/proc')) {
+      if (!/^\d+$/.test(name)) continue
+      const status = await fs.readFile(`/proc/${name}/status`, 'utf8').catch(() => '')
+      const realUid = status.match(/^Uid:\s+(\d+)/m)?.[1]
+      if (Number(realUid) !== uid) continue
+      found++
+      try {
+        process.kill(Number(name), 'SIGKILL')
+      } catch {
+        // already gone
+      }
+    }
+    if (!found) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
 /*
   Runs one program with stdin = input. Resolves { status, stdout, stderr, timeMs, message, exitCode }.
+  jail (sandbox only): { uid, cpuSeconds }: start it as that uid, in its own process group, with limits.
 */
-function runProcess(command, args, { cwd, input, timeLimitMs, signal }) {
+function runProcess(command, args, { cwd, input, timeLimitMs, signal, jail }) {
   return new Promise((resolve) => {
     const started = Date.now()
-    const child = spawn(command, args, { cwd, env: childEnv(cwd), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    let child
+    if (jail) {
+      // A small shell (already running as the sandbox uid) sets the limits, then becomes the program
+      child = spawn('/bin/sh', ['-c', `${sandboxLimits(jail.cpuSeconds)} && exec "$0" "$@"`, command, ...args], {
+        cwd,
+        env: childEnv(cwd),
+        uid: jail.uid,
+        gid: jail.uid,
+        detached: true, // own process group, so a time-limit kill reaches the program's children too
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+    } else {
+      child = spawn(command, args, { cwd, env: childEnv(cwd), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    }
     let stdout = ''
     let stderr = ''
     let bytes = 0
     let killedFor = null // 'time' | 'output'
 
+    // Sandbox: kill the whole process group, and stop waiting for output after 1 s, in case a program
+    // left a detached child holding the output pipe (killAllProcessesOf() removes it after the run)
+    const killGroup = () => {
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch {
+        // group already gone
+      }
+      setTimeout(() => {
+        child.stdout.destroy()
+        child.stderr.destroy()
+      }, 1000).unref()
+    }
+    if (jail) child.on('exit', killGroup)
+
     const kill = (reason) => {
       if (killedFor) return
       killedFor = reason
-      child.kill('SIGKILL')
+      if (jail) killGroup()
+      else child.kill('SIGKILL')
     }
     const timer = setTimeout(() => kill('time'), timeLimitMs)
     const onAbort = () => kill('aborted')
@@ -241,16 +358,28 @@ function plan(language, folder, limits) {
 
 export async function runTests(language, code, inputs, limits, { onProgress, signal } = {}) {
   if (signal?.aborted) throw judgeCancelled()
+  // Sandbox (only with JUDGE_SANDBOX_USER): this run gets its own uid; waits while all slots are busy
+  const box = sandboxConfig()
+  const slot = box ? await takeSlot() : null
+  const uid = box ? box.baseUid + slot : null
+  const jail = (cpuSeconds) => (box ? { uid, cpuSeconds } : undefined)
   const started = Date.now()
-  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'codearena-run-'))
+  let folder = null
   try {
+    if (signal?.aborted) throw judgeCancelled()
+    folder = await fs.mkdtemp(path.join(os.tmpdir(), 'codearena-run-'))
     const steps = plan(language, folder, limits)
     await fs.writeFile(path.join(folder, steps.file), code, 'utf8')
+    if (box) {
+      // The folder (mode 700) belongs to this run's uid only: other runs and the server's files stay private
+      await fs.chown(folder, uid, uid)
+      await fs.chown(path.join(folder, steps.file), uid, uid)
+    }
     onProgress?.({ stage: 'running', seconds: 0, backend: 'local' })
 
     if (steps.compile) {
       const [command, args] = steps.compile
-      const compiled = await runProcess(command, args, { cwd: folder, input: '', timeLimitMs: COMPILE_TIMEOUT_MS, signal })
+      const compiled = await runProcess(command, args, { cwd: folder, input: '', timeLimitMs: COMPILE_TIMEOUT_MS, signal, jail: jail(SANDBOX_COMPILE_CPU_SECONDS) })
       if (compiled.aborted) throw judgeCancelled()
       if (compiled.startFailed) throw Object.assign(new AppError(503, `Local judge: could not start g++ (${compiled.message})`), { judgeFailure: true })
       if (compiled.status !== 'ok') {
@@ -261,9 +390,10 @@ export async function runTests(language, code, inputs, limits, { onProgress, sig
 
     const [command, args] = steps.run
     const timeLimitMs = limits.timeLimitSeconds * 1000 + STARTUP_ALLOWANCE_MS
+    const runJail = jail(Math.ceil(limits.timeLimitSeconds) + 1) // CPU seconds: a backstop to the wall-time kill
     const tests = await inParallel(inputs, PARALLEL, async (input) => {
       if (signal?.aborted) throw judgeCancelled()
-      const result = await runProcess(command, args, { cwd: folder, input, timeLimitMs, signal })
+      const result = await runProcess(command, args, { cwd: folder, input, timeLimitMs, signal, jail: runJail })
       if (result.aborted) throw judgeCancelled()
       if (result.startFailed) throw Object.assign(new AppError(503, `Local judge: ${result.message}`), { judgeFailure: true })
       // Same shape as judge0.js
@@ -272,6 +402,8 @@ export async function runTests(language, code, inputs, limits, { onProgress, sig
     console.log(`[judge] local ${language} ran ${inputs.length} test(s) in ${((Date.now() - started) / 1000).toFixed(1)} s`)
     return { compileError: null, tests }
   } finally {
-    await fs.rm(folder, { recursive: true, force: true }).catch(() => {})
+    if (box) await killAllProcessesOf(uid).catch(() => {}) // leftovers of this run, before deleting its folder
+    if (folder) await fs.rm(folder, { recursive: true, force: true }).catch(() => {})
+    if (box) giveSlotBack(slot)
   }
 }

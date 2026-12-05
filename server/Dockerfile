@@ -6,21 +6,29 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 g++ \
     && rm -rf /var/lib/apt/lists/*
 
+# Low-privilege account for players' programs (JUDGE_SANDBOX_USER=runner). No home, no shell, no groups.
+# The local judge uses its uid 10000 and the next 7 (10001-10007), one per run at the same time,
+# so keep that range free.
+RUN useradd --system --uid 10000 --user-group --no-create-home --home-dir /nonexistent \
+        --shell /usr/sbin/nologin runner
+
 ENV NODE_ENV=production
 WORKDIR /app
 
 # Install production dependencies first (cached while package*.json do not change)
-COPY --chown=node:node package.json package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
 # App source
-COPY --chown=node:node . .
+COPY . .
 
-# Run as the image's built-in non-root user
-USER node
+# App files: owned by root, read-only for the "node" group, nothing for anyone else (so not for "runner").
+RUN chown -R root:node /app && chmod -R u=rwX,g=rX,o= /app
 
 # Render sets PORT (default 10000); the server reads process.env.PORT
 EXPOSE 10000
 
-# Same as "npm start"
-CMD ["node", "src/index.js"]
+# The container starts as root: docker/start.js drops to the non-root "node" user unless
+# JUDGE_SANDBOX_USER is set (then it stays root, which is needed to start programs as "runner").
+# After that it starts the server like "npm start" (src/index.js).
+CMD ["node", "docker/start.js"]

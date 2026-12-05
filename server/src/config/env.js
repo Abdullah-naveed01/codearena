@@ -39,4 +39,7 @@ export const env = {
   // Local mode: the commands to use (found automatically when empty: python3 / python / py -3, g++)
   LOCAL_PYTHON: process.env.LOCAL_PYTHON || '',
   LOCAL_GXX: process.env.LOCAL_GXX || 'g++',
+  // Local mode in Docker on Linux only: run players' programs as this low-privilege user (e.g. "runner")
+  // instead of the server's own user. Needs the server to run as root. Leave empty on a laptop.
+  JUDGE_SANDBOX_USER: (process.env.JUDGE_SANDBOX_USER || '').trim(),
 }
